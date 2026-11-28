@@ -11,7 +11,7 @@ export function ExamLayout({ children, wide = false }: { children: ReactNode; wi
         <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
             <header className="border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
                 <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-                    <Link href="/" className="flex min-w-0 items-center gap-3">
+                    <Link href="/exam/login" className="flex min-w-0 items-center gap-3">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white shadow-md shadow-brand-200 dark:shadow-none">
                             <GraduationCap size={20} />
                         </div>

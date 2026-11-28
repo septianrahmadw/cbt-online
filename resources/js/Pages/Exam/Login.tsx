@@ -1,4 +1,4 @@
-import { Link, useForm, usePage } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import { AlertCircle, BookOpen, CheckCircle2, Hash, Loader2, LogIn, User } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Alert, Button, Input, Label } from '../../components/ui';
@@ -168,15 +168,6 @@ export default function ExamLogin() {
 
                     <p className="text-center text-xs text-slate-500 dark:text-slate-400">
                         Setelah nomor dan nama terverifikasi, daftar ujian yang tersedia untuk Anda akan ditampilkan.
-                    </p>
-
-                    <p className="text-center text-xs text-slate-500 dark:text-slate-400">
-                        <Link
-                            href="/admin/login"
-                            className="font-medium text-brand-600 hover:text-brand-700 dark:text-brand-300"
-                        >
-                            Masuk sebagai admin
-                        </Link>
                     </p>
                 </form>
             </div>

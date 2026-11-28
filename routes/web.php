@@ -15,9 +15,8 @@ use App\Http\Controllers\Exam\AuthController as ExamAuthController;
 use App\Http\Controllers\Exam\ResultController as ExamResultController;
 use App\Http\Controllers\Exam\WorkspaceController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
-Route::get('/', fn () => Inertia::render('Landing'))->name('home');
+Route::redirect('/', '/exam/login')->name('home');
 
 Route::prefix('admin')->name('admin.')->group(function () {
     Route::get('login', [AdminAuthController::class, 'create'])->name('login');
