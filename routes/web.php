@@ -51,6 +51,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::resource('modules', ModuleController::class);
 
             Route::post('questions/{question}/review', [QuestionController::class, 'review'])->name('questions.review');
+
+            Route::post('results/visibility', [ResultController::class, 'updateVisibility'])->name('results.visibility');
         });
 
         Route::middleware('role:admin,dosen')->group(function () {

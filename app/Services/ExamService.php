@@ -175,9 +175,12 @@ class ExamService
                 ['score' => $score, 'status' => $passingStatus]
             );
 
-            // Kirim notifikasi hasil ujian ke peserta
+            // Kirim notifikasi hasil ujian ke peserta hanya jika hasil sudah diumumkan
             $session->loadMissing('participant');
-            $this->notificationService->notifyExamResultPublished($result, $session->exam, $session->participant);
+
+            if ($session->exam->results_visible) {
+                $this->notificationService->notifyExamResultPublished($result, $session->exam, $session->participant);
+            }
 
             // Broadcast event untuk real-time monitoring
             Event::dispatch(new ExamSessionSubmitted($session, $result, $forced));

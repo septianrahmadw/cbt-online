@@ -24,6 +24,7 @@ class Exam extends Model
         'violation_limit',
         'randomize_questions',
         'passing_grade',
+        'results_visible',
         'total_questions',
         'created_by',
     ];
@@ -37,6 +38,7 @@ class Exam extends Model
         'randomize_questions' => 'boolean',
         'duration_minutes' => 'integer',
         'passing_grade' => 'integer',
+        'results_visible' => 'boolean',
         'total_questions' => 'integer',
     ];
 

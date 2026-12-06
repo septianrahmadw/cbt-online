@@ -21,7 +21,7 @@ class ResultController extends Controller
     {
         $exams = Exam::visibleTo($request->user())
             ->orderBy('title')
-            ->get(['id', 'title', 'subject_name']);
+            ->get(['id', 'title', 'subject_name', 'passing_grade', 'results_visible']);
         $selectedExamId = $request->integer('exam_id') ?: $exams->first()?->id;
         $selectedExam = $selectedExamId ? $exams->firstWhere('id', $selectedExamId) : null;
 
@@ -126,6 +126,35 @@ class ResultController extends Controller
             'results' => $results,
             'examTitle' => $results->first()?->exam?->title,
         ]);
+    }
+
+    public function updateVisibility(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'exam_id' => ['required', 'exists:exams,id'],
+            'results_visible' => ['required', 'boolean'],
+        ]);
+
+        $exam = Exam::findOrFail($data['exam_id']);
+        $this->authorize('update', $exam);
+
+        $exam->update(['results_visible' => (bool) $data['results_visible']]);
+
+        AuditLog::record(
+            'exam.results_visibility',
+            'admin',
+            $request->user()->id,
+            'exam',
+            $exam->id,
+            ['results_visible' => $exam->results_visible],
+        );
+
+        return back()->with(
+            'success',
+            $exam->results_visible
+                ? 'Hasil ujian sekarang ditampilkan ke peserta.'
+                : 'Hasil ujian sekarang disembunyikan dari peserta.',
+        );
     }
 
     public function reset(Request $request): RedirectResponse

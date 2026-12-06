@@ -30,6 +30,7 @@ interface ExamData {
     violation_limit: number | null;
     randomize_questions: boolean;
     passing_grade: number;
+    results_visible: boolean;
     category_ids: number[];
     dosen_ids: number[];
     pengawas_ids: number[];
@@ -62,6 +63,7 @@ export default function ExamForm({
         violation_limit: exam?.violation_limit ?? null,
         randomize_questions: exam?.randomize_questions ?? true,
         passing_grade: exam?.passing_grade ?? 70,
+        results_visible: exam?.results_visible ?? true,
         category_ids: (exam?.category_ids ?? []) as number[],
         dosen_ids: (exam?.dosen_ids ?? []) as number[],
         pengawas_ids: (exam?.pengawas_ids ?? []) as number[],
@@ -220,6 +222,25 @@ export default function ExamForm({
                                         <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{form.errors.passing_grade}</p>
                                     )}
                                 </div>
+                            </div>
+
+                            <div className="space-y-4 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                                <div>
+                                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Hasil Ujian</h3>
+                                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                                        Jika dinonaktifkan, peserta tidak melihat nilai, status kelulusan, dan KKM setelah
+                                        ujian selesai. Admin tetap dapat melihat hasil di Rekap Nilai.
+                                    </p>
+                                </div>
+                                <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.results_visible}
+                                        onChange={(event) => form.setData('results_visible', event.target.checked)}
+                                        className="mt-0.5 h-4 w-4 rounded border-slate-300 bg-white text-brand-600 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-950"
+                                    />
+                                    Tampilkan nilai, status kelulusan, dan KKM ke peserta
+                                </label>
                             </div>
 
                             <div className="space-y-4 rounded-xl border border-slate-200 p-4 dark:border-slate-800">

@@ -1,5 +1,5 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Download, Printer, RotateCcw, Users } from 'lucide-react';
+import { Download, Eye, EyeOff, Printer, RotateCcw, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Alert, Badge, Button, Card, EmptyState, Select } from '../../components/ui';
 import { AdminLayout } from '../../layouts/AdminLayout';
@@ -9,6 +9,8 @@ interface ExamOption {
     id: number;
     title: string;
     subject_name: string;
+    passing_grade: number;
+    results_visible: boolean;
 }
 
 interface ResultRow {
@@ -47,7 +49,7 @@ export default function Results({
 }: {
     exams: ExamOption[];
     selectedExamId: number | null;
-    selectedExam: { id: number; title: string; subject_name: string; passing_grade: number } | null;
+    selectedExam: { id: number; title: string; subject_name: string; passing_grade: number; results_visible: boolean } | null;
     results: ResultRow[];
     activeSessions: ActiveSession[];
     participants: ParticipantOption[];
@@ -57,6 +59,26 @@ export default function Results({
     const isAdmin = auth?.user?.role === 'admin';
     const canViewSessions = isAdmin || auth?.user?.role === 'pengawas';
     const [confirmReset, setConfirmReset] = useState(false);
+    const [visibilityProcessing, setVisibilityProcessing] = useState(false);
+
+    const toggleResultsVisibility = () => {
+        if (!selectedExam) {
+            return;
+        }
+
+        router.post(
+            '/admin/results/visibility',
+            {
+                exam_id: selectedExam.id,
+                results_visible: !selectedExam.results_visible,
+            },
+            {
+                preserveScroll: true,
+                onStart: () => setVisibilityProcessing(true),
+                onFinish: () => setVisibilityProcessing(false),
+            },
+        );
+    };
 
     const resetForm = useForm({
         exam_id: selectedExamId ?? '',
@@ -116,9 +138,35 @@ export default function Results({
                         </Select>
                     </div>
                     {selectedExam && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                            KKM {selectedExam.passing_grade} • {summary.total_completed} peserta selesai
-                        </p>
+                        <div className="flex flex-wrap items-center gap-3">
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                                KKM {selectedExam.passing_grade} • {summary.total_completed} peserta selesai
+                            </p>
+                            {isAdmin && (
+                                <div className="flex items-center gap-2">
+                                    <Badge tone={selectedExam.results_visible ? 'green' : 'slate'}>
+                                        {selectedExam.results_visible ? 'Hasil tampil' : 'Hasil disembunyikan'}
+                                    </Badge>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant={selectedExam.results_visible ? 'secondary' : 'primary'}
+                                        onClick={toggleResultsVisibility}
+                                        disabled={visibilityProcessing}
+                                    >
+                                        {selectedExam.results_visible ? (
+                                            <>
+                                                <EyeOff size={14} /> Sembunyikan
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Eye size={14} /> Tampilkan
+                                            </>
+                                        )}
+                                    </Button>
+                                </div>
+                            )}
+                        </div>
                     )}
                 </div>
             </Card>

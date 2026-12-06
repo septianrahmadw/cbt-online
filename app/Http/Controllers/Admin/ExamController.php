@@ -80,6 +80,7 @@ class ExamController extends Controller
                 'violation_limit' => $exam->violation_limit,
                 'randomize_questions' => $exam->randomize_questions,
                 'passing_grade' => $exam->passing_grade,
+                'results_visible' => $exam->results_visible,
                 'category_ids' => $exam->participantCategories->pluck('id')->values(),
                 'dosen_ids' => $exam->assignedUsers
                     ->where('role', UserRole::Dosen)
@@ -134,6 +135,7 @@ class ExamController extends Controller
             'is_active' => ['boolean'],
             'randomize_questions' => ['boolean'],
             'passing_grade' => ['required', 'integer', 'min:0', 'max:100'],
+            'results_visible' => ['boolean'],
             'category_ids' => ['nullable', 'array'],
             'category_ids.*' => ['integer', 'exists:participant_categories,id'],
             'dosen_ids' => ['nullable', 'array'],
@@ -167,6 +169,7 @@ class ExamController extends Controller
             'violation_limit' => $violationLimit,
             'randomize_questions' => (bool) ($data['randomize_questions'] ?? false),
             'passing_grade' => $data['passing_grade'],
+            'results_visible' => (bool) ($data['results_visible'] ?? false),
         ];
 
         return [

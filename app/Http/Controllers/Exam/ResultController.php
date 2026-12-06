@@ -28,16 +28,22 @@ class ResultController extends Controller
             return redirect()->route('exam.workspace');
         }
 
+        $result->loadMissing(['exam', 'participant']);
+        $visible = (bool) $result->exam->results_visible;
+
         return Inertia::render('Exam/Result', [
-            'result' => [
+            'visible' => $visible,
+            'result' => $visible ? [
                 'final_score' => (float) $result->final_score,
                 'passing_status' => $result->passing_status,
                 'total_correct' => $result->total_correct,
                 'total_wrong' => $result->total_wrong,
                 'total_empty' => $result->total_empty,
                 'completed_at' => $result->completed_at?->toIso8601String(),
-            ],
-            'exam' => $result->exam->only(['id', 'title', 'subject_name', 'passing_grade']),
+            ] : null,
+            'exam' => $visible
+                ? $result->exam->only(['id', 'title', 'subject_name', 'passing_grade'])
+                : $result->exam->only(['id', 'title', 'subject_name']),
             'participant' => $result->participant->only(['id', 'exam_number', 'full_name', 'class_name']),
             'sessionStatus' => ExamSession::whereKey($sessionId)->value('status'),
         ]);

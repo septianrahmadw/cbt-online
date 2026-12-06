@@ -1,10 +1,11 @@
 import { router, usePage } from '@inertiajs/react';
-import { AlertTriangle, CheckCircle2, LogOut, Printer, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, EyeOff, LogOut, Printer, XCircle } from 'lucide-react';
 import { Alert, Badge, Button } from '../../components/ui';
 import { ExamLayout } from '../../layouts/ExamLayout';
 import type { SharedProps } from '../../types/shared';
 
 interface ResultProps {
+    visible: boolean;
     result: {
         final_score: number;
         passing_status: 'lulus' | 'belum_lulus' | null;
@@ -12,16 +13,74 @@ interface ResultProps {
         total_wrong: number;
         total_empty: number;
         completed_at: string | null;
-    };
-    exam: { id: number; title: string; subject_name: string; passing_grade: number };
+    } | null;
+    exam: { id: number; title: string; subject_name: string; passing_grade?: number };
     participant: { id: number; exam_number: string; full_name: string; class_name: string | null };
     sessionStatus: string | null;
 }
 
-export default function Result({ result, exam, participant, sessionStatus }: ResultProps) {
+export default function Result({ visible, result, exam, participant, sessionStatus }: ResultProps) {
     const { institution } = usePage<SharedProps>().props;
-    const passed = result.passing_status === 'lulus';
     const forced = sessionStatus === 'forced_submit';
+
+    if (!visible || !result) {
+        return (
+            <ExamLayout>
+                <div className="w-full">
+                    <div className="card p-6 text-center sm:p-8">
+                        {forced && (
+                            <div className="mb-5 text-left">
+                                <Alert tone="info">
+                                    <span className="flex items-start gap-2">
+                                        <AlertTriangle
+                                            size={16}
+                                            className="mt-0.5 shrink-0 text-amber-500 dark:text-amber-400"
+                                        />
+                                        <span>
+                                            Ujian dihentikan otomatis karena waktu habis. Jawaban yang tersimpan telah
+                                            dinilai.
+                                        </span>
+                                    </span>
+                                </Alert>
+                            </div>
+                        )}
+
+                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
+                            <EyeOff size={24} />
+                        </div>
+                        <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                            {institution?.school_name}
+                        </p>
+                        <h1 className="mt-1 text-xl font-semibold text-slate-900 dark:text-white">
+                            Hasil Ujian {exam.title}
+                        </h1>
+                        <p className="text-sm text-slate-500 dark:text-slate-400">
+                            {participant.full_name} • {participant.exam_number}
+                            {participant.class_name ? ` • ${participant.class_name}` : ''}
+                        </p>
+
+                        <div className="mt-6 rounded-2xl border border-brand-100 bg-brand-50 p-6 dark:border-brand-500/30 dark:bg-brand-500/10">
+                            <p className="text-sm font-semibold text-slate-900 dark:text-white">Hasil belum diumumkan</p>
+                            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                                Jawaban Anda sudah terkirim. Nilai dan status kelulusan akan diumumkan oleh admin.
+                                Silakan buka halaman ini kembali nanti.
+                            </p>
+                        </div>
+
+                        <Button
+                            variant="outline"
+                            className="mt-6"
+                            onClick={() => router.post('/exam/logout')}
+                        >
+                            <LogOut size={16} /> Keluar
+                        </Button>
+                    </div>
+                </div>
+            </ExamLayout>
+        );
+    }
+
+    const passed = result.passing_status === 'lulus';
 
     return (
         <ExamLayout>
@@ -69,7 +128,7 @@ export default function Result({ result, exam, participant, sessionStatus }: Res
                                 </Badge>
                             )}
                             <span className="text-xs text-slate-500 print:text-black dark:text-slate-400">
-                                KKM {exam.passing_grade}
+                                KKM {exam.passing_grade ?? '-'}
                             </span>
                         </div>
                     </div>

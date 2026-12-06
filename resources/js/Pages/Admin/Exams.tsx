@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { BookOpen, CalendarClock, CheckCircle2, Clock, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { BookOpen, CalendarClock, CheckCircle2, Clock, EyeOff, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { Badge, Card, EmptyState } from '../../components/ui';
 import { AdminLayout } from '../../layouts/AdminLayout';
@@ -28,6 +28,7 @@ interface Exam {
     is_active: boolean;
     randomize_questions: boolean;
     passing_grade: number;
+    results_visible: boolean;
     total_questions: number;
     questions_count: number;
     sessions_count: number;
@@ -102,9 +103,16 @@ export default function Exams({ exams }: { exams: Paginator }) {
                                             {exam.subject_name}
                                         </p>
                                     </div>
-                                    <Badge tone={exam.is_active ? 'green' : 'slate'} className="shrink-0">
-                                        {exam.is_active ? 'Aktif' : 'Nonaktif'}
-                                    </Badge>
+                                    <div className="flex shrink-0 flex-col items-end gap-1">
+                                        <Badge tone={exam.is_active ? 'green' : 'slate'}>
+                                            {exam.is_active ? 'Aktif' : 'Nonaktif'}
+                                        </Badge>
+                                        {!exam.results_visible && (
+                                            <Badge tone="slate">
+                                                <EyeOff size={10} /> Hasil disembunyikan
+                                            </Badge>
+                                        )}
+                                    </div>
                                 </div>
 
                                 <div className="mt-4 grid gap-2 sm:grid-cols-2">

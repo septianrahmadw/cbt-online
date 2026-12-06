@@ -26,6 +26,7 @@ class ExamFactory extends Factory
             'violation_limit' => null,
             'randomize_questions' => fake()->boolean(),
             'passing_grade' => fake()->numberBetween(60, 80),
+            'results_visible' => true,
             'total_questions' => 0,
             'created_by' => User::inRandomOrder()->first()?->id ?? User::factory(),
         ];
