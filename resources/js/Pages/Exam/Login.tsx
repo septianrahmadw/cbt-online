@@ -98,66 +98,68 @@ export default function ExamLogin() {
                     )}
                     {errors.full_name && <Alert tone="error">{errors.full_name}</Alert>}
 
-                    <div>
-                        <Label htmlFor="exam_number">Nomor Peserta</Label>
-                        <div className="relative">
-                            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                                <Hash className="h-5 w-5" />
-                            </span>
-                            <Input
-                                id="exam_number"
-                                value={data.exam_number}
-                                onChange={(event) => setData('exam_number', event.target.value)}
-                                placeholder="Contoh: 2026001"
-                                autoComplete="off"
-                                className="pl-11"
-                                required
-                            />
+                    <div className="space-y-3">
+                        <div>
+                            <Label htmlFor="exam_number">Nomor Peserta</Label>
+                            <div className="relative">
+                                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+                                    <Hash className="h-5 w-5" />
+                                </span>
+                                <Input
+                                    id="exam_number"
+                                    value={data.exam_number}
+                                    onChange={(event) => setData('exam_number', event.target.value)}
+                                    placeholder="Contoh: 2026001"
+                                    autoComplete="off"
+                                    className="pl-11"
+                                    required
+                                />
+                            </div>
+
+                            <div className="mt-1.5 min-h-4">
+                                {numberStatus === 'checking' && (
+                                    <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                                        <Loader2 size={13} className="animate-spin" /> Memeriksa nomor peserta...
+                                    </p>
+                                )}
+                                {numberStatus === 'registered' && (
+                                    <Alert tone="success">
+                                        <span className="flex items-center gap-2">
+                                            <CheckCircle2 size={16} /> Anda Terdaftar Ujian
+                                        </span>
+                                    </Alert>
+                                )}
+                                {numberStatus === 'not_registered' && (
+                                    <Alert tone="error">
+                                        <span className="flex items-center gap-2">
+                                            <AlertCircle size={16} /> Anda Tidak Terdaftar / Nomor Ujian Salah
+                                        </span>
+                                    </Alert>
+                                )}
+                                {numberStatus === 'error' && (
+                                    <Alert tone="info">
+                                        Gagal memeriksa nomor peserta. Periksa koneksi lalu coba lagi.
+                                    </Alert>
+                                )}
+                            </div>
                         </div>
 
-                        <div className="mt-2 min-h-5">
-                            {numberStatus === 'checking' && (
-                                <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                                    <Loader2 size={13} className="animate-spin" /> Memeriksa nomor peserta...
-                                </p>
-                            )}
-                            {numberStatus === 'registered' && (
-                                <Alert tone="success">
-                                    <span className="flex items-center gap-2">
-                                        <CheckCircle2 size={16} /> Anda Terdaftar Ujian
-                                    </span>
-                                </Alert>
-                            )}
-                            {numberStatus === 'not_registered' && (
-                                <Alert tone="error">
-                                    <span className="flex items-center gap-2">
-                                        <AlertCircle size={16} /> Anda Tidak Terdaftar / Nomor Ujian Salah
-                                    </span>
-                                </Alert>
-                            )}
-                            {numberStatus === 'error' && (
-                                <Alert tone="info">
-                                    Gagal memeriksa nomor peserta. Periksa koneksi lalu coba lagi.
-                                </Alert>
-                            )}
-                        </div>
-                    </div>
-
-                    <div>
-                        <Label htmlFor="full_name">Nama Lengkap</Label>
-                        <div className="relative">
-                            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                                <User className="h-5 w-5" />
-                            </span>
-                            <Input
-                                id="full_name"
-                                value={data.full_name}
-                                onChange={(event) => setData('full_name', event.target.value)}
-                                placeholder="Sesuai data sekolah"
-                                autoComplete="off"
-                                className="pl-11"
-                                required
-                            />
+                        <div>
+                            <Label htmlFor="full_name">Nama Lengkap</Label>
+                            <div className="relative">
+                                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+                                    <User className="h-5 w-5" />
+                                </span>
+                                <Input
+                                    id="full_name"
+                                    value={data.full_name}
+                                    onChange={(event) => setData('full_name', event.target.value)}
+                                    placeholder="Sesuai data sekolah"
+                                    autoComplete="off"
+                                    className="pl-11"
+                                    required
+                                />
+                            </div>
                         </div>
                     </div>
 
