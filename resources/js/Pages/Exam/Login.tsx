@@ -79,9 +79,17 @@ export default function ExamLogin() {
         <ExamLayout>
             <div className="mx-auto w-full max-w-md">
                 <div className="mb-6 text-center">
-                    <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-md shadow-brand-200 dark:shadow-none">
-                        <BookOpen size={24} />
-                    </div>
+                    {institution?.logo_url ? (
+                        <img
+                            src={institution.logo_url}
+                            alt={institution.school_name}
+                            className="mx-auto mb-4 h-12 w-12 rounded-2xl bg-white object-contain p-1.5 shadow-md shadow-brand-200 dark:shadow-none"
+                        />
+                    ) : (
+                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-md shadow-brand-200 dark:shadow-none">
+                            <BookOpen size={24} />
+                        </div>
+                    )}
                     <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Masuk Ujian</h1>
                     <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                         {institution?.exam_event_name ?? 'Ujian Berbasis Komputer'}
