@@ -74,7 +74,12 @@ export function AdminLayout({
     );
 
     return (
-        <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+        <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-brand-100 via-brand-50 to-brand-100 dark:from-slate-950 dark:via-slate-900 dark:to-brand-900 print:bg-white print:bg-none">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden print:hidden">
+                <div className="absolute -left-24 -top-32 h-72 w-72 rounded-full bg-brand-300/40 blur-3xl dark:bg-brand-600/20" />
+                <div className="absolute -bottom-32 -right-24 h-80 w-80 rounded-full bg-brand-200/50 blur-3xl dark:bg-brand-500/15" />
+            </div>
+
             <aside
                 className={cn(
                     'no-print fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-brand-900 text-white transition-transform duration-200 lg:translate-x-0',
@@ -159,7 +164,7 @@ export function AdminLayout({
                 />
             )}
 
-            <div className="flex min-h-screen min-w-0 flex-col lg:pl-64">
+            <div className="relative z-10 flex min-h-screen min-w-0 flex-col lg:pl-64">
                 <header className="no-print sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200/70 bg-white/60 px-4 backdrop-blur-lg sm:px-6 dark:border-slate-800/70 dark:bg-slate-900/60">
                     <button
                         type="button"
