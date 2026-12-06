@@ -1,12 +1,32 @@
 import { useForm, usePage } from '@inertiajs/react';
-import { AlertCircle, BookOpen, CheckCircle2, Hash, Loader2, LogIn, User } from 'lucide-react';
+import { AlertCircle, BookOpen, CheckCircle2, Loader2, LogIn } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Alert, Button, Input, Label } from '../../components/ui';
+import type { InputHTMLAttributes } from 'react';
+import { Alert, Button, Input } from '../../components/ui';
 import { ExamLayout } from '../../layouts/ExamLayout';
-import { csrfToken } from '../../lib/utils';
+import { cn, csrfToken } from '../../lib/utils';
 import type { SharedProps } from '../../types/shared';
 
 type NumberStatus = 'idle' | 'checking' | 'registered' | 'not_registered' | 'error';
+
+function FloatingInput({ id, label, className, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+    return (
+        <div className="relative">
+            <Input
+                id={id}
+                placeholder=" "
+                className={cn('peer h-auto bg-transparent pb-2 pt-6 dark:bg-transparent', className)}
+                {...props}
+            />
+            <label
+                htmlFor={id}
+                className="pointer-events-none absolute left-2 top-2 z-10 origin-[0] -translate-y-4 scale-75 bg-white px-2 text-sm text-slate-500 transition-all duration-200 peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:scale-100 peer-focus:top-2 peer-focus:-translate-y-4 peer-focus:scale-75 peer-focus:text-brand-600 dark:bg-slate-900 dark:text-slate-400 dark:peer-focus:text-brand-400"
+            >
+                {label}
+            </label>
+        </div>
+    );
+}
 
 export default function ExamLogin() {
     const { institution } = usePage<SharedProps>().props;
@@ -108,23 +128,19 @@ export default function ExamLogin() {
 
                     <div className="space-y-3">
                         <div>
-                            <Label htmlFor="exam_number">Nomor Peserta</Label>
-                            <div className="relative">
-                                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                                    <Hash className="h-5 w-5" />
-                                </span>
-                                <Input
-                                    id="exam_number"
-                                    value={data.exam_number}
-                                    onChange={(event) => setData('exam_number', event.target.value)}
-                                    placeholder="Contoh: 2026001"
-                                    autoComplete="off"
-                                    className="pl-11"
-                                    required
-                                />
-                            </div>
+                            <FloatingInput
+                                id="exam_number"
+                                label="Nomor Peserta"
+                                value={data.exam_number}
+                                onChange={(event) => setData('exam_number', event.target.value)}
+                                autoComplete="off"
+                                required
+                            />
 
                             <div className="mt-1.5 min-h-4">
+                                {data.exam_number.length === 0 && numberStatus === 'idle' && (
+                                    <p className="text-xs text-slate-500 dark:text-slate-400">Contoh: 2026001</p>
+                                )}
                                 {numberStatus === 'checking' && (
                                     <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                                         <Loader2 size={13} className="animate-spin" /> Memeriksa nomor peserta...
@@ -153,21 +169,14 @@ export default function ExamLogin() {
                         </div>
 
                         <div>
-                            <Label htmlFor="full_name">Nama Lengkap</Label>
-                            <div className="relative">
-                                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                                    <User className="h-5 w-5" />
-                                </span>
-                                <Input
-                                    id="full_name"
-                                    value={data.full_name}
-                                    onChange={(event) => setData('full_name', event.target.value)}
-                                    placeholder="Sesuai data sekolah"
-                                    autoComplete="off"
-                                    className="pl-11"
-                                    required
-                                />
-                            </div>
+                            <FloatingInput
+                                id="full_name"
+                                label="Nama Lengkap"
+                                value={data.full_name}
+                                onChange={(event) => setData('full_name', event.target.value)}
+                                autoComplete="off"
+                                required
+                            />
                         </div>
                     </div>
 
