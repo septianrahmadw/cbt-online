@@ -266,6 +266,67 @@ class QuestionController extends Controller
         return back()->with('success', 'Soal dihapus.');
     }
 
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'exam_id' => ['required', 'exists:exams,id'],
+            'mode' => ['required', Rule::in(['selected', 'all'])],
+            'ids' => ['required_if:mode,selected', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:questions,id'],
+            'module_id' => ['nullable'],
+        ]);
+
+        $exam = Exam::findOrFail($data['exam_id']);
+
+        if (! $request->user()->can('manageQuestions', $exam)) {
+            abort(403, 'Anda tidak memiliki akses ke ujian ini.');
+        }
+
+        $query = Question::where('exam_id', $exam->id);
+
+        if ($data['mode'] === 'selected') {
+            $query->whereIn('id', $data['ids'] ?? []);
+        } else {
+            $moduleId = $data['module_id'] ?? null;
+
+            if ($moduleId === '' || $moduleId === 'undefined' || $moduleId === 'null') {
+                $moduleId = null;
+            }
+
+            if ($moduleId === 'none') {
+                $query->whereNull('module_id');
+            } elseif (is_numeric($moduleId)) {
+                $query->where('module_id', (int) $moduleId);
+            }
+        }
+
+        $questions = $query->get();
+        $allowedIds = [];
+        $skippedCount = 0;
+
+        foreach ($questions as $question) {
+            if ($request->user()->can('delete', $question)) {
+                $allowedIds[] = $question->id;
+            } else {
+                $skippedCount++;
+            }
+        }
+
+        $deletedCount = 0;
+
+        if ($allowedIds !== []) {
+            $deletedCount = Question::whereIn('id', $allowedIds)->delete();
+            $this->syncTotalQuestions($exam->id);
+        }
+
+        $message = "Berhasil menghapus {$deletedCount} soal.";
+        if ($skippedCount > 0) {
+            $message .= " {$skippedCount} soal dilewati karena tidak diizinkan.";
+        }
+
+        return back()->with('success', $message);
+    }
+
     public function submitForReview(Request $request, Question $question, NotificationService $notificationService): RedirectResponse
     {
         $this->authorize('submitForReview', $question);

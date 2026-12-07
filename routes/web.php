@@ -58,6 +58,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::middleware('role:admin,dosen')->group(function () {
             Route::get('questions/template', [QuestionController::class, 'template'])->name('questions.template');
             Route::post('questions/import', [QuestionController::class, 'import'])->name('questions.import');
+            Route::delete('questions/bulk', [QuestionController::class, 'bulkDestroy'])->name('questions.bulk-destroy');
             Route::get('questions', [QuestionController::class, 'index'])->name('questions.index');
             Route::get('questions/create', [QuestionController::class, 'create'])->name('questions.create');
             Route::post('questions', [QuestionController::class, 'store'])->name('questions.store');

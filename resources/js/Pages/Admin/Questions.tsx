@@ -14,7 +14,7 @@ import {
     Upload,
     XCircle,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AdminLayout } from '../../layouts/AdminLayout';
 import { MathText } from '../../components/MathText';
 import { Badge, Button, Card, EmptyState, Label, Modal, Select } from '../../components/ui';
@@ -89,6 +89,8 @@ export default function Questions({
 }) {
     const [importOpen, setImportOpen] = useState(false);
     const [reviewing, setReviewing] = useState<Question | null>(null);
+    const [selectedIds, setSelectedIds] = useState<number[]>([]);
+    const [bulkProcessing, setBulkProcessing] = useState(false);
 
     const reviewForm = useForm({
         decision: 'approve' as 'approve' | 'reject',
@@ -100,6 +102,10 @@ export default function Questions({
         module_id: selectedModuleId && selectedModuleId !== 'none' ? String(selectedModuleId) : '',
         file: null as File | null,
     });
+
+    useEffect(() => {
+        setSelectedIds([]);
+    }, [selectedExamId, selectedModuleId]);
 
     const changeExam = (examId: string) => {
         router.get(
@@ -129,6 +135,79 @@ export default function Questions({
         if (window.confirm(`Hapus soal nomor ${question.question_number}?`)) {
             router.delete(`/admin/questions/${question.id}`, { preserveScroll: true });
         }
+    };
+
+    const toggleSelect = (id: number) => {
+        setSelectedIds((current) =>
+            current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
+        );
+    };
+
+    const allVisibleSelected = questions.length > 0 && selectedIds.length === questions.length;
+
+    const toggleSelectAll = () => {
+        setSelectedIds(allVisibleSelected ? [] : questions.map((question) => question.id));
+    };
+
+    const deleteSelected = () => {
+        if (!selectedExamId || selectedIds.length === 0) {
+            return;
+        }
+
+        if (
+            !window.confirm(
+                `Hapus ${selectedIds.length} soal terpilih? Jawaban peserta terkait juga akan terhapus dan tindakan ini tidak dapat dibatalkan.`
+            )
+        ) {
+            return;
+        }
+
+        setBulkProcessing(true);
+
+        router.delete('/admin/questions/bulk', {
+            data: {
+                exam_id: selectedExamId,
+                mode: 'selected',
+                ids: selectedIds,
+            },
+            preserveScroll: true,
+            onFinish: () => setBulkProcessing(false),
+            onSuccess: () => setSelectedIds([]),
+        });
+    };
+
+    const deleteAll = () => {
+        if (!selectedExamId) {
+            return;
+        }
+
+        const scope =
+            selectedModuleId === 'none'
+                ? 'semua soal tanpa modul'
+                : selectedModuleId !== ''
+                  ? `semua soal pada modul terpilih`
+                  : 'semua soal';
+
+        if (
+            !window.confirm(
+                `Hapus ${scope} di ujian ini? Jawaban peserta terkait juga akan terhapus dan tindakan ini tidak dapat dibatalkan.`
+            )
+        ) {
+            return;
+        }
+
+        setBulkProcessing(true);
+
+        router.delete('/admin/questions/bulk', {
+            data: {
+                exam_id: selectedExamId,
+                mode: 'all',
+                module_id: selectedModuleId ?? '',
+            },
+            preserveScroll: true,
+            onFinish: () => setBulkProcessing(false),
+            onSuccess: () => setSelectedIds([]),
+        });
     };
 
     const submitForReview = (question: Question) => {
@@ -285,6 +364,55 @@ export default function Questions({
                 </div>
             </Card>
 
+            {/* Bulk actions */}
+            {selectedExamId && questions.length > 0 && (
+                <Card className="mb-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
+                                <input
+                                    type="checkbox"
+                                    checked={allVisibleSelected}
+                                    onChange={toggleSelectAll}
+                                    className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-950"
+                                />
+                                Pilih semua ({questions.length} soal)
+                            </label>
+                            {selectedIds.length > 0 && (
+                                <span className="text-xs text-slate-500 dark:text-slate-400">
+                                    {selectedIds.length} dipilih
+                                </span>
+                            )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {selectedIds.length > 0 && (
+                                <Button
+                                    variant="danger"
+                                    size="sm"
+                                    onClick={deleteSelected}
+                                    disabled={bulkProcessing}
+                                >
+                                    <Trash2 size={14} /> Hapus terpilih ({selectedIds.length})
+                                </Button>
+                            )}
+                            <Button
+                                variant="danger"
+                                size="sm"
+                                onClick={deleteAll}
+                                disabled={bulkProcessing}
+                            >
+                                <Trash2 size={14} /> Hapus semua
+                                {selectedModuleId === 'none'
+                                    ? ' tanpa modul'
+                                    : selectedModuleId !== ''
+                                      ? ' di modul ini'
+                                      : ''}
+                            </Button>
+                        </div>
+                    </div>
+                </Card>
+            )}
+
             {/* Content states */}
             {exams.length === 0 ? (
                 <Card>
@@ -319,6 +447,14 @@ export default function Questions({
                         <Card key={question.id} className="transition-shadow hover:shadow-sm">
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                                 <div className="flex flex-1 flex-wrap items-center gap-2">
+                                    <input
+                                        type="checkbox"
+                                        checked={selectedIds.includes(question.id)}
+                                        onChange={() => toggleSelect(question.id)}
+                                        aria-label={`Pilih soal nomor ${question.question_number}`}
+                                        className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-950"
+                                    />
+
                                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-xs font-bold text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">
                                         {question.question_number}
                                     </span>
