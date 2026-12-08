@@ -1,6 +1,6 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Download, Eye, EyeOff, Printer, RotateCcw, Users } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Card, EmptyState, Select } from '../../components/ui';
 import { AdminLayout } from '../../layouts/AdminLayout';
 import type { SharedProps } from '../../types/shared';
@@ -85,7 +85,17 @@ export default function Results({
         participant_id: '',
     });
 
+    useEffect(() => {
+        resetForm.setData('exam_id', selectedExamId ?? '');
+        resetForm.setData('participant_id', '');
+        setConfirmReset(false);
+    }, [selectedExamId]);
+
     const changeExam = (examId: string) => {
+        resetForm.setData('exam_id', examId);
+        resetForm.setData('participant_id', '');
+        setConfirmReset(false);
+
         router.get('/admin/results', { exam_id: examId }, { preserveState: true, replace: true });
     };
 
