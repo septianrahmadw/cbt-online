@@ -5,6 +5,7 @@ import {
     Download,
     FileSpreadsheet,
     Filter,
+    FolderInput,
     Pencil,
     Plus,
     RotateCcw,
@@ -91,6 +92,7 @@ export default function Questions({
     const [reviewing, setReviewing] = useState<Question | null>(null);
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [bulkProcessing, setBulkProcessing] = useState(false);
+    const [moduleTarget, setModuleTarget] = useState('');
 
     const reviewForm = useForm({
         decision: 'approve' as 'approve' | 'reject',
@@ -105,6 +107,7 @@ export default function Questions({
 
     useEffect(() => {
         setSelectedIds([]);
+        setModuleTarget('');
     }, [selectedExamId, selectedModuleId]);
 
     const changeExam = (examId: string) => {
@@ -207,6 +210,36 @@ export default function Questions({
             preserveScroll: true,
             onFinish: () => setBulkProcessing(false),
             onSuccess: () => setSelectedIds([]),
+        });
+    };
+
+    const assignModule = () => {
+        if (!selectedExamId || selectedIds.length === 0 || moduleTarget === '') {
+            return;
+        }
+
+        const targetName =
+            moduleTarget === 'none'
+                ? 'Tanpa Modul'
+                : (modules.find((m) => String(m.id) === moduleTarget)?.name ?? 'modul terpilih');
+
+        if (!window.confirm(`Pindahkan ${selectedIds.length} soal ke ${targetName}?`)) {
+            return;
+        }
+
+        setBulkProcessing(true);
+
+        router.patch('/admin/questions/bulk-module', {
+            exam_id: selectedExamId,
+            ids: selectedIds,
+            module_id: moduleTarget === 'none' ? null : moduleTarget,
+        }, {
+            preserveScroll: true,
+            onFinish: () => setBulkProcessing(false),
+            onSuccess: () => {
+                setSelectedIds([]);
+                setModuleTarget('');
+            },
         });
     };
 
@@ -385,6 +418,32 @@ export default function Questions({
                             )}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
+                            {selectedIds.length > 0 && (
+                                <>
+                                    <Select
+                                        aria-label="Pilih modul tujuan"
+                                        value={moduleTarget}
+                                        onChange={(event) => setModuleTarget(event.target.value)}
+                                        className="h-8 w-44 text-xs"
+                                    >
+                                        <option value="">Pindahkan ke modul...</option>
+                                        <option value="none">Tanpa Modul</option>
+                                        {modules.map((m) => (
+                                            <option key={m.id} value={m.id}>
+                                                {m.name} ({m.code})
+                                            </option>
+                                        ))}
+                                    </Select>
+                                    <Button
+                                        variant="success"
+                                        size="sm"
+                                        onClick={assignModule}
+                                        disabled={bulkProcessing || moduleTarget === ''}
+                                    >
+                                        <FolderInput size={14} /> Terapkan ({selectedIds.length})
+                                    </Button>
+                                </>
+                            )}
                             {selectedIds.length > 0 && (
                                 <Button
                                     variant="danger"

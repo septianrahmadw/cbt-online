@@ -327,6 +327,67 @@ class QuestionController extends Controller
         return back()->with('success', $message);
     }
 
+    public function bulkAssignModule(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'exam_id' => ['required', 'exists:exams,id'],
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:questions,id'],
+            'module_id' => ['nullable'],
+        ]);
+
+        $moduleId = $data['module_id'] ?? null;
+
+        if (in_array($moduleId, ['', 'none', 'null', 'undefined'], true)) {
+            $moduleId = null;
+        }
+
+        if ($moduleId !== null) {
+            $moduleId = (int) $moduleId;
+            if (! Module::whereKey($moduleId)->exists()) {
+                return back()->withErrors(['module_id' => 'Modul tidak ditemukan.']);
+            }
+        }
+
+        $exam = Exam::findOrFail($data['exam_id']);
+
+        if (! $request->user()->can('manageQuestions', $exam)) {
+            abort(403, 'Anda tidak memiliki akses ke ujian ini.');
+        }
+
+        $questions = Question::where('exam_id', $exam->id)
+            ->whereIn('id', $data['ids'])
+            ->get();
+
+        $allowedIds = [];
+        $skippedCount = 0;
+
+        foreach ($questions as $question) {
+            if ($request->user()->can('update', $question)) {
+                $allowedIds[] = $question->id;
+            } else {
+                $skippedCount++;
+            }
+        }
+
+        $updatedCount = 0;
+
+        if ($allowedIds !== []) {
+            $updatedCount = Question::whereIn('id', $allowedIds)->update(['module_id' => $moduleId]);
+        }
+
+        $moduleName = $moduleId === null
+            ? 'Tanpa Modul'
+            : (Module::find($moduleId)?->name ?? 'modul terpilih');
+
+        $message = "Berhasil memindahkan {$updatedCount} soal ke {$moduleName}.";
+        if ($skippedCount > 0) {
+            $message .= " {$skippedCount} soal dilewati karena tidak diizinkan.";
+        }
+
+        return back()->with('success', $message);
+    }
+
     public function submitForReview(Request $request, Question $question, NotificationService $notificationService): RedirectResponse
     {
         $this->authorize('submitForReview', $question);
