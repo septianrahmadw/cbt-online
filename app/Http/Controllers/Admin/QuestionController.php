@@ -575,6 +575,14 @@ class QuestionController extends Controller
             'score_weight' => $request->input('score_weight') ?: 1,
         ]);
 
+        // Check if question will have an image after update:
+        // - Has existing image AND user is NOT removing it, OR
+        // - User uploads new image
+        $hasExistingImage = $question && $question->image_url;
+        $isRemovingImage = $request->boolean('image_remove');
+        $hasNewUpload = $request->hasFile('image');
+        $willHaveImage = ($hasExistingImage && ! $isRemovingImage) || $hasNewUpload;
+
         return $request->validate([
             'exam_id' => ['required', 'exists:exams,id'],
             'module_id' => ['nullable', 'exists:modules,id'],
@@ -587,7 +595,8 @@ class QuestionController extends Controller
             'type' => ['required', Rule::in(Question::TYPES)],
             'difficulty' => ['nullable', Rule::in(Question::DIFFICULTIES)],
             'passage' => ['nullable', 'string'],
-            'question_text' => ['required_without:image', 'nullable', 'string'],
+            // question_text required if question will NOT have any image after update
+            'question_text' => [$willHaveImage ? 'nullable' : 'required', 'string'],
             'score_weight' => ['required', 'numeric', 'min:0.1', 'max:100'],
             'image' => ['nullable', 'image', 'max:4096'],
             'explanation' => ['nullable', 'string'],
