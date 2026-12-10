@@ -207,6 +207,14 @@ export default function QuestionForm({
     const submit = (event: React.FormEvent) => {
         event.preventDefault();
 
+        if (removeQuestionImage && form.data.question_text.trim() === '') {
+            alert(
+                'Isi teks soal terlebih dahulu sebelum menghapus gambar. Soal minimal harus memiliki teks atau gambar.'
+            );
+            document.getElementById('question_text')?.focus();
+            return;
+        }
+
         // Check correct answer requirement
         if (!options.some((o) => o.correct)) {
             alert('Pilih setidaknya 1 jawaban yang benar sebagai kunci.');
@@ -507,6 +515,11 @@ export default function QuestionForm({
                                 className="text-xs text-slate-600 file:mr-3 file:rounded-xl file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-brand-700 hover:file:bg-brand-100 dark:file:bg-brand-500/10 dark:file:text-brand-300"
                             />
                         </div>
+                        {removeQuestionImage && (
+                            <p className="mt-2 text-xs font-medium text-rose-600 dark:text-rose-400">
+                                Gambar akan dihapus. Teks soal wajib diisi agar soal tidak kosong.
+                            </p>
+                        )}
                     </div>
 
                     {/* Pilihan Jawaban */}

@@ -158,7 +158,7 @@ export default function Participants({
         setPendingDelete({
             mode: 'filtered',
             message: `Hapus semua ${participants.total} peserta yang cocok dengan filter saat ini?`,
-            payload: { select_all: true, search: filters.search, category_id: categoryId || undefined },
+            payload: { select_all: true, search: filters.search, category_id: categoryId ? Number(categoryId) : undefined },
         });
     };
 
@@ -166,7 +166,7 @@ export default function Participants({
         setPendingDelete({
             mode: 'category',
             message: `Hapus semua peserta dalam kategori ${selectedCategoryName}? Filter pencarian akan diabaikan.`,
-            payload: { category_id: categoryId || undefined },
+            payload: { category_id: categoryId ? Number(categoryId) : undefined },
         });
     };
 

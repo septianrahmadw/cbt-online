@@ -583,6 +583,10 @@ class QuestionController extends Controller
         $hasNewUpload = $request->hasFile('image');
         $willHaveImage = ($hasExistingImage && ! $isRemovingImage) || $hasNewUpload;
 
+        $messages = $isRemovingImage
+            ? ['question_text.required' => 'Isi teks soal terlebih dahulu sebelum menghapus gambar. Soal minimal harus memiliki teks.']
+            : [];
+
         return $request->validate([
             'exam_id' => ['required', 'exists:exams,id'],
             'module_id' => ['nullable', 'exists:modules,id'],
@@ -602,7 +606,7 @@ class QuestionController extends Controller
             'explanation' => ['nullable', 'string'],
             'is_active' => ['boolean'],
             'options' => ['required', 'array', 'min:2'],
-        ]);
+        ], $messages);
     }
 
     /**
