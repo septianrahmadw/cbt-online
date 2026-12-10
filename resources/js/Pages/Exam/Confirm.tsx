@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { Alert, Badge, Button, Card, EmptyState } from '../../components/ui';
 import { ExamLayout } from '../../layouts/ExamLayout';
-import { formatExamSchedule } from '../../lib/utils';
+import { cn, formatExamDateTime, formatExamSchedule } from '../../lib/utils';
 import type { SharedProps } from '../../types/shared';
 
 type WindowState = 'unscheduled' | 'not_open' | 'open' | 'closed';
@@ -123,56 +123,115 @@ export default function ExamConfirm({
                         </div>
                     </EmptyState>
                 ) : (
-                    <div className="grid gap-4">
-                        {exams.map((exam) => {
-                            const status = statusConfig[exam.window_state];
-                            const canStart = exam.window_state === 'open';
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap items-end justify-between gap-2 px-1">
+                            <div>
+                                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+                                    Jadwal Ujian
+                                </h2>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                    Pilih ujian yang sedang berlangsung untuk mulai mengerjakan.
+                                </p>
+                            </div>
+                            <Badge tone="blue">{exams.length} ujian tersedia</Badge>
+                        </div>
 
-                            return (
-                                <Card key={exam.id} className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                                    <div className="min-w-0 flex-1">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                                                {exam.title}
-                                            </h2>
-                                            <Badge tone={status.tone}>{status.label}</Badge>
-                                        </div>
-                                        <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-                                            {exam.subject_name}
-                                        </p>
-                                        <div className="mt-3 grid gap-1.5 text-xs text-slate-500 dark:text-slate-400 sm:grid-cols-2">
-                                            <p className="flex items-center gap-1.5">
-                                                <CalendarClock size={13} className="shrink-0" />
-                                                {formatExamSchedule(exam.exam_date, exam.exam_end_date)}
-                                            </p>
-                                            <p className="flex items-center gap-1.5">
-                                                <Clock size={13} className="shrink-0" /> {exam.duration_minutes} menit
-                                                &middot; <LayoutList size={13} className="shrink-0" />{' '}
-                                                {exam.questions_count} soal
-                                                &middot; <GraduationCap size={13} className="shrink-0" /> KKM{' '}
-                                                {exam.passing_grade}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="shrink-0 sm:text-right">
-                                        <Button
-                                            className="w-full sm:w-auto"
-                                            disabled={!canStart}
-                                            onClick={() => startExam(exam.id)}
+                        <ol className="relative space-y-5 border-l-2 border-slate-200 pl-6 dark:border-slate-700">
+                            {exams.map((exam) => {
+                                const status = statusConfig[exam.window_state];
+                                const canStart = exam.window_state === 'open';
+
+                                return (
+                                    <li key={exam.id} className="relative">
+                                        <span
+                                            aria-hidden="true"
+                                            className={cn(
+                                                'absolute -left-[31px] top-6 z-10 h-3.5 w-3.5 rounded-full border-2 border-white shadow-sm dark:border-slate-900',
+                                                canStart && 'bg-emerald-500 ring-4 ring-emerald-500/15',
+                                                exam.window_state === 'not_open' &&
+                                                    'bg-amber-400 ring-4 ring-amber-400/15',
+                                                exam.window_state === 'closed' && 'bg-rose-400 ring-4 ring-rose-400/15',
+                                                exam.window_state === 'unscheduled' &&
+                                                    'bg-slate-300 dark:bg-slate-600'
+                                            )}
                                         >
-                                            <LogIn size={16} /> Masuk Ujian
-                                        </Button>
-                                        {!canStart && (
-                                            <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-                                                {exam.window_state === 'not_open' && 'Tombol aktif saat ujian dibuka.'}
-                                                {exam.window_state === 'closed' && 'Jendela ujian sudah berakhir.'}
-                                                {exam.window_state === 'unscheduled' && 'Menunggu jadwal dari admin.'}
-                                            </p>
-                                        )}
-                                    </div>
-                                </Card>
-                            );
-                        })}
+                                            {canStart && (
+                                                <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/60" />
+                                            )}
+                                        </span>
+
+                                        <Card
+                                            className={cn(
+                                                'p-0 transition duration-200 hover:shadow-md',
+                                                canStart && 'border-emerald-200/80 dark:border-emerald-500/30'
+                                            )}
+                                        >
+                                            <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start">
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <time
+                                                            dateTime={exam.exam_date ?? undefined}
+                                                            className="text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-300"
+                                                        >
+                                                            {exam.exam_date
+                                                                ? formatExamDateTime(exam.exam_date)
+                                                                : 'Jadwal belum ditentukan'}
+                                                        </time>
+                                                        <Badge tone={status.tone}>{status.label}</Badge>
+                                                    </div>
+                                                    <h3 className="mt-1.5 text-lg font-bold text-slate-900 dark:text-white">
+                                                        {exam.title}
+                                                    </h3>
+                                                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                                                        {exam.subject_name}
+                                                    </p>
+
+                                                    <p className="mt-3 flex items-start gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                                                        <CalendarClock size={13} className="mt-0.5 shrink-0" />
+                                                        <span>
+                                                            {formatExamSchedule(exam.exam_date, exam.exam_end_date)}
+                                                        </span>
+                                                    </p>
+
+                                                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                                                        <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100/80 px-2 py-1 dark:bg-slate-800/80">
+                                                            <Clock size={12} /> {exam.duration_minutes} menit
+                                                        </span>
+                                                        <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100/80 px-2 py-1 dark:bg-slate-800/80">
+                                                            <LayoutList size={12} /> {exam.questions_count} soal
+                                                        </span>
+                                                        <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100/80 px-2 py-1 dark:bg-slate-800/80">
+                                                            <GraduationCap size={12} /> KKM {exam.passing_grade}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                <div className="shrink-0 sm:w-40 sm:text-right">
+                                                    <Button
+                                                        className="w-full sm:w-auto"
+                                                        variant={canStart ? 'primary' : 'secondary'}
+                                                        disabled={!canStart}
+                                                        onClick={() => startExam(exam.id)}
+                                                    >
+                                                        <LogIn size={16} /> Masuk Ujian
+                                                    </Button>
+                                                    {!canStart && (
+                                                        <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
+                                                            {exam.window_state === 'not_open' &&
+                                                                'Tombol aktif saat ujian dibuka.'}
+                                                            {exam.window_state === 'closed' &&
+                                                                'Jendela ujian sudah berakhir.'}
+                                                            {exam.window_state === 'unscheduled' &&
+                                                                'Menunggu jadwal dari admin.'}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </Card>
+                                    </li>
+                                );
+                            })}
+                        </ol>
                     </div>
                 )}
 
