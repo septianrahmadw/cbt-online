@@ -20,6 +20,7 @@ import { AdminLayout } from '../../layouts/AdminLayout';
 import { MathText } from '../../components/MathText';
 import { Badge, Button, Card, EmptyState, Label, Modal, Select } from '../../components/ui';
 import { moduleColorLabel, moduleTone } from '../../lib/moduleColors';
+import { toast } from '../../lib/toast';
 import { cn } from '../../lib/utils';
 
 interface Option {
@@ -276,7 +277,7 @@ export default function Questions({
     const submitImport = (event: React.FormEvent) => {
         event.preventDefault();
         if (!importForm.data.file) {
-            alert('Silakan pilih file Excel (.xlsx) atau CSV.');
+            toast.warning('Silakan pilih file Excel (.xlsx) atau CSV.');
             return;
         }
 

@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { SharedProps, UserRole } from '../types/shared';
-import { Alert } from '../components/ui';
+import { ToastContainer } from '../components/ToastContainer';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { cn } from '../lib/utils';
 
@@ -63,7 +63,7 @@ export function AdminLayout({
     actions?: ReactNode;
 }) {
     const { props } = usePage<SharedProps>();
-    const { auth, institution, flash } = props;
+    const { auth, institution } = props;
     const currentUrl = usePage().url;
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -206,20 +206,11 @@ export function AdminLayout({
                         </div>
                     )}
 
-                    {flash?.success && (
-                        <div className="mb-4">
-                            <Alert tone="success">{flash.success}</Alert>
-                        </div>
-                    )}
-                    {flash?.error && (
-                        <div className="mb-4">
-                            <Alert tone="error">{flash.error}</Alert>
-                        </div>
-                    )}
-
                     {children}
                 </main>
             </div>
+
+            <ToastContainer />
         </div>
     );
 }

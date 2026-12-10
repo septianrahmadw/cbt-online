@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { MathText } from '../../components/MathText';
 import { Alert, Button, Card, Input, Label, Select, Textarea } from '../../components/ui';
 import { AdminLayout } from '../../layouts/AdminLayout';
+import { toast } from '../../lib/toast';
 import { cn } from '../../lib/utils';
 
 interface OptionItem {
@@ -208,7 +209,7 @@ export default function QuestionForm({
         event.preventDefault();
 
         if (removeQuestionImage && form.data.question_text.trim() === '') {
-            alert(
+            toast.warning(
                 'Isi teks soal terlebih dahulu sebelum menghapus gambar. Soal minimal harus memiliki teks atau gambar.'
             );
             document.getElementById('question_text')?.focus();
@@ -217,7 +218,7 @@ export default function QuestionForm({
 
         // Check correct answer requirement
         if (!options.some((o) => o.correct)) {
-            alert('Pilih setidaknya 1 jawaban yang benar sebagai kunci.');
+            toast.warning('Pilih setidaknya 1 jawaban yang benar sebagai kunci.');
             return;
         }
 

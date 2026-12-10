@@ -3,6 +3,7 @@ import { GraduationCap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { SharedProps } from '../types/shared';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { ToastContainer } from '../components/ToastContainer';
 
 export function ExamLayout({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
     const { institution } = usePage<SharedProps>().props;
@@ -48,6 +49,8 @@ export function ExamLayout({ children, wide = false }: { children: ReactNode; wi
             >
                 {children}
             </main>
+
+            <ToastContainer />
         </div>
     );
 }
