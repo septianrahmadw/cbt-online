@@ -15,9 +15,10 @@ class QuestionVersionService
     public function createVersion(Question $question, int $createdBy, ?string $reviewStatus = null, ?string $reviewNote = null): QuestionVersion
     {
         return DB::transaction(function () use ($question, $createdBy, $reviewStatus, $reviewNote) {
-            // Ambil version number terbaru
-            $latestVersion = $question->versions()->latest('version_number')->first();
-            $nextVersion = ($latestVersion?->version_number ?? 0) + 1;
+            // Ambil version number terbaru. Gunakan max() karena relasi versions()
+            // sudah memiliki orderBy('version_number') ascending sehingga latest()
+            // tidak akan mengembalikan versi terbesar.
+            $nextVersion = ((int) $question->versions()->max('version_number')) + 1;
 
             // Siapkan data snapshot
             $data = $this->getQuestionSnapshot($question);
