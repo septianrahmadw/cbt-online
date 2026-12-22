@@ -25,6 +25,15 @@ class QuestionImportService
         ?int $createdBy = null,
         QuestionReviewStatus $reviewStatus = QuestionReviewStatus::Approved,
     ): array {
+        $extension = strtolower($file->getClientOriginalExtension());
+        if (! in_array($extension, ['csv', 'xlsx', 'xlsm'], true)) {
+            return [
+                'imported' => 0,
+                'failed' => 0,
+                'errors' => ["Format file .{$extension} belum didukung. Gunakan .csv, .xlsx, atau .xlsm."],
+            ];
+        }
+
         $exam = $examId ? Exam::find($examId) : null;
         $rows = $this->parseFile($file);
 
@@ -36,14 +45,29 @@ class QuestionImportService
             ];
         }
 
-        $modulesByCode = Module::pluck('id', 'code')->all();
-        $topicsByModuleAndCode = ModuleTopic::query()->get(['id', 'module_id', 'code'])
-            ->groupBy('module_id')
-            ->map(fn ($rows) => $rows->pluck('id', 'code')->all())
-            ->all();
+        $modulesByCode = [];
+        $moduleIds = [];
+        foreach (Module::query()->get(['id', 'code']) as $module) {
+            $modulesByCode[mb_strtolower(trim($module->code))] = $module->id;
+            $moduleIds[$module->id] = true;
+        }
+
+        $topicsByModuleAndCode = [];
+        $topicModuleIds = [];
+        foreach (ModuleTopic::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'module_id', 'code']) as $topic) {
+            $topicsByModuleAndCode[$topic->module_id][mb_strtolower(trim($topic->code))] = $topic->id;
+            $topicModuleIds[$topic->id] = $topic->module_id;
+        }
+
         $imported = 0;
         $failed = 0;
         $errors = [];
+        $recordFailure = static function (string $message) use (&$failed, &$errors): void {
+            $failed++;
+            if (count($errors) < 20) {
+                $errors[] = $message;
+            }
+        };
 
         DB::transaction(function () use (
             $rows,
@@ -51,12 +75,13 @@ class QuestionImportService
             $defaultModuleId,
             $defaultTopicId,
             $modulesByCode,
+            $moduleIds,
             $topicsByModuleAndCode,
+            $topicModuleIds,
             $createdBy,
             $reviewStatus,
             &$imported,
-            &$failed,
-            &$errors
+            $recordFailure,
         ) {
             $nextNumberByTopic = [];
             $nextLegacyNumber = $exam
@@ -68,7 +93,7 @@ class QuestionImportService
                 $questionText = trim((string) ($row['question_text'] ?? $row['soal'] ?? $row['pertanyaan'] ?? ''));
 
                 if ($questionText === '') {
-                    $failed++;
+                    $recordFailure("Baris {$rowNumber}: Teks soal kosong.");
 
                     continue;
                 }
@@ -83,46 +108,98 @@ class QuestionImportService
                 $rawScore = trim((string) ($row['score_weight'] ?? $row['bobot'] ?? '1'));
                 $rawCorrect = strtoupper(trim((string) ($row['correct'] ?? $row['kunci'] ?? $row['jawaban'] ?? '')));
 
-                // Determine correct labels (e.g. "B" or "A,C" or "A, C")
-                $correctLabels = array_filter(array_map('trim', preg_split('/[,;\s]+/', $rawCorrect) ?: []));
+                $moduleId = $defaultModuleId;
+                if ($rawModule !== '') {
+                    $moduleCode = mb_strtolower($rawModule);
+                    if (isset($modulesByCode[$moduleCode])) {
+                        $moduleId = $modulesByCode[$moduleCode];
+                    } elseif (ctype_digit($rawModule) && isset($moduleIds[(int) $rawModule])) {
+                        $moduleId = (int) $rawModule;
+                    } else {
+                        $recordFailure("Baris {$rowNumber}: Kode modul '{$rawModule}' tidak ditemukan.");
+
+                        continue;
+                    }
+                }
+
+                $topicId = null;
+                if ($rawTopic !== '') {
+                    if (! $moduleId) {
+                        $recordFailure("Baris {$rowNumber}: Modul harus ditentukan untuk kode topik '{$rawTopic}'.");
+
+                        continue;
+                    }
+
+                    $topicId = $topicsByModuleAndCode[$moduleId][mb_strtolower($rawTopic)] ?? null;
+                    if (! $topicId) {
+                        $recordFailure("Baris {$rowNumber}: Kode topik '{$rawTopic}' tidak ditemukan pada modul yang dipilih.");
+
+                        continue;
+                    }
+                } elseif ($defaultTopicId && isset($topicModuleIds[$defaultTopicId]) && (! $moduleId || $topicModuleIds[$defaultTopicId] === $moduleId)) {
+                    $topicId = $defaultTopicId;
+                    $moduleId ??= $topicModuleIds[$defaultTopicId];
+                } elseif ($moduleId) {
+                    $moduleTopics = array_values($topicsByModuleAndCode[$moduleId] ?? []);
+                    if (count($moduleTopics) === 1) {
+                        $topicId = $moduleTopics[0];
+                    } else {
+                        $recordFailure(count($moduleTopics) === 0
+                            ? "Baris {$rowNumber}: Modul belum memiliki topik. Buat topik terlebih dahulu atau pilih modul dan topik default."
+                            : "Baris {$rowNumber}: Topik belum ditentukan. Isi kolom topic_code atau pilih topik default.");
+
+                        continue;
+                    }
+                }
+
+                $correctLabels = array_values(array_unique(array_filter(
+                    array_map('trim', preg_split('/[,;\s]+/', $rawCorrect) ?: []),
+                    fn (string $label): bool => $label !== '',
+                )));
+                $options = [];
+                foreach (['A', 'B', 'C', 'D', 'E', 'F'] as $label) {
+                    $lower = strtolower($label);
+                    $optText = trim((string) (
+                        $row["option_{$lower}"]
+                        ?? $row["opsi_{$lower}"]
+                        ?? $row["pilihan_{$lower}"]
+                        ?? $row[$lower]
+                        ?? ''
+                    ));
+                    $optImage = trim((string) (
+                        $row["option_{$lower}_image"]
+                        ?? $row["opsi_{$lower}_image"]
+                        ?? $row["gambar_{$lower}"]
+                        ?? ''
+                    ));
+
+                    if ($optText !== '' || $optImage !== '') {
+                        $options[$label] = [
+                            'option_text' => $optText !== '' ? $optText : null,
+                            'image_url' => $optImage !== '' ? $optImage : null,
+                        ];
+                    }
+                }
+
+                if (count($options) < 2) {
+                    $recordFailure("Baris {$rowNumber}: Soal '{$questionText}' harus memiliki minimal dua pilihan jawaban.");
+
+                    continue;
+                }
+
+                if ($correctLabels === [] || array_diff($correctLabels, array_keys($options)) !== []) {
+                    $recordFailure("Baris {$rowNumber}: Kunci jawaban '{$rawCorrect}' kosong atau tidak sesuai dengan pilihan jawaban.");
+
+                    continue;
+                }
 
                 $type = ($rawType === 'multiple' || count($correctLabels) > 1) ? 'multiple' : 'single';
-
                 $difficulty = match ($rawDifficulty) {
                     'mudah', 'easy' => 'mudah',
                     'sedang', 'medium' => 'sedang',
                     'sulit', 'hard' => 'sulit',
                     default => null,
                 };
-
-                $moduleId = $defaultModuleId;
-                if ($rawModule !== '' && isset($modulesByCode[$rawModule])) {
-                    $moduleId = $modulesByCode[$rawModule];
-                } elseif ($rawModule !== '' && is_numeric($rawModule) && in_array((int) $rawModule, $modulesByCode, true)) {
-                    $moduleId = (int) $rawModule;
-                }
-
-                $topicId = $defaultTopicId;
-                if ($moduleId && $rawTopic !== '') {
-                    $map = $topicsByModuleAndCode[$moduleId] ?? [];
-                    if (isset($map[$rawTopic])) {
-                        $topicId = $map[$rawTopic];
-                    }
-                }
-                if (! $topicId && $moduleId) {
-                    // fallback: first topic of module, atau buat topik default.
-                    $map = $topicsByModuleAndCode[$moduleId] ?? [];
-                    if ($map) {
-                        $topicId = reset($map);
-                    } else {
-                        $topic = ModuleTopic::firstOrCreate(
-                            ['module_id' => $moduleId, 'code' => 'umum'],
-                            ['name' => 'Umum', 'description' => 'Topik default', 'sort_order' => 0, 'is_active' => true],
-                        );
-                        $topicsByModuleAndCode[$moduleId]['umum'] = $topic->id;
-                        $topicId = $topic->id;
-                    }
-                }
 
                 $scoreWeight = is_numeric($rawScore) && (float) $rawScore > 0 ? (float) $rawScore : 1.0;
                 if ($topicId) {
@@ -151,43 +228,14 @@ class QuestionImportService
                     'created_by' => $createdBy,
                 ]);
 
-                // Options A through F
-                $hasOptions = false;
-                foreach (['A', 'B', 'C', 'D', 'E', 'F'] as $label) {
-                    $lower = strtolower($label);
-                    $optText = trim((string) (
-                        $row["option_{$lower}"]
-                        ?? $row["opsi_{$lower}"]
-                        ?? $row["pilihan_{$lower}"]
-                        ?? $row[$lower]
-                        ?? ''
-                    ));
-                    $optImage = trim((string) (
-                        $row["option_{$lower}_image"]
-                        ?? $row["opsi_{$lower}_image"]
-                        ?? $row["gambar_{$lower}"]
-                        ?? ''
-                    ));
-
-                    if ($optText === '' && $optImage === '') {
-                        continue;
-                    }
-
-                    $isCorrect = in_array($label, $correctLabels, true);
-
+                foreach ($options as $label => $option) {
                     QuestionOption::create([
                         'question_id' => $question->id,
                         'label' => $label,
-                        'option_text' => $optText !== '' ? $optText : null,
-                        'image_url' => $optImage !== '' ? $optImage : null,
-                        'is_correct' => $isCorrect,
+                        'option_text' => $option['option_text'],
+                        'image_url' => $option['image_url'],
+                        'is_correct' => in_array($label, $correctLabels, true),
                     ]);
-                    $hasOptions = true;
-                }
-
-                // If no options were found, ensure at least default dummy options are not corrupted
-                if (! $hasOptions) {
-                    $errors[] = "Baris {$rowNumber}: Soal '{$questionText}' tidak memiliki pilihan jawaban.";
                 }
 
                 $imported++;
@@ -199,6 +247,10 @@ class QuestionImportService
                 ]);
             }
         });
+
+        if ($failed > count($errors)) {
+            $errors[] = 'Dan '.($failed - count($errors)).' baris gagal lainnya.';
+        }
 
         return [
             'imported' => $imported,

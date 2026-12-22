@@ -212,7 +212,7 @@ class AdminTest extends TestCase
         $content = $response->streamedContent();
         $this->assertStringStartsWith("\xEF\xBB\xBF", $content);
         $this->assertStringStartsWith(
-            'question_text;passage;type;image;option_a;option_b;option_c;option_d;option_e;option_a_image;option_b_image;option_c_image;option_d_image;option_e_image;correct;explanation;difficulty;module_code',
+            'question_text;passage;type;image;option_a;option_b;option_c;option_d;option_e;option_a_image;option_b_image;option_c_image;option_d_image;option_e_image;correct;explanation;difficulty;module_code;topic_code',
             substr($content, 3),
         );
     }
@@ -239,6 +239,12 @@ class AdminTest extends TestCase
             'sort_order' => 2,
             'is_active' => true,
         ]);
+        $matematikaTopic = ModuleTopic::create([
+            'module_id' => $matematika->id,
+            'name' => 'Umum',
+            'code' => 'umum',
+            'is_active' => true,
+        ]);
 
         $templateContent = $this->get('/admin/questions/template')->streamedContent();
         $file = UploadedFile::fake()->createWithContent('template-soal.csv', $templateContent);
@@ -251,12 +257,14 @@ class AdminTest extends TestCase
 
         $firstQuestion = Question::where('question_text', 'Berapa hasil dari 2 + 3?')->firstOrFail();
         $this->assertSame($umum->id, $firstQuestion->module_id);
+        $this->assertSame($umum->topics()->where('code', 'umum')->value('id'), $firstQuestion->module_topic_id);
         $this->assertSame('Penjelasan: 2 + 3 = 5.', $firstQuestion->explanation);
         $this->assertTrue($firstQuestion->options->firstWhere('label', 'B')->is_correct);
         $this->assertFalse($firstQuestion->options->firstWhere('label', 'A')->is_correct);
 
         $secondQuestion = Question::where('question_text', 'Manakah dari berikut yang merupakan bilangan prima?')->firstOrFail();
         $this->assertSame($matematika->id, $secondQuestion->module_id);
+        $this->assertSame($matematikaTopic->id, $secondQuestion->module_topic_id);
         $this->assertSame('multiple', $secondQuestion->type);
         $this->assertTrue($secondQuestion->options->firstWhere('label', 'A')->is_correct);
         $this->assertTrue($secondQuestion->options->firstWhere('label', 'B')->is_correct);
@@ -453,6 +461,55 @@ class AdminTest extends TestCase
             'question_text' => 'Ibu kota Indonesia saat ini?',
             'difficulty' => 'mudah',
         ]);
+    }
+
+    public function test_admin_gets_validation_error_for_unsupported_xls_upload(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $file = UploadedFile::fake()->createWithContent('soal.xls', 'legacy workbook');
+
+        $response = $this->post('/admin/questions/import', ['file' => $file]);
+
+        $response->assertRedirectBackWithErrors([
+            'file' => 'Format file harus CSV, XLSX, atau XLSM. File XLS lama belum didukung.',
+        ]);
+        $this->assertDatabaseCount('questions', 0);
+    }
+
+    public function test_admin_cannot_import_with_a_default_topic_from_another_module(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $module = Module::where('code', 'umum')->firstOrFail();
+        $otherModule = Module::create([
+            'name' => 'Jaringan',
+            'code' => 'jaringan',
+            'color' => 'blue',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $otherTopic = ModuleTopic::create([
+            'module_id' => $otherModule->id,
+            'name' => 'Jaringan Dasar',
+            'code' => 'jaringan-dasar',
+            'is_active' => true,
+        ]);
+        $file = UploadedFile::fake()->createWithContent(
+            'soal.csv',
+            'question_text,option_a,option_b,correct'."\n".'Soal,A,B,A',
+        );
+
+        $response = $this->from('/admin/questions')->post('/admin/questions/import', [
+            'module_id' => $module->id,
+            'module_topic_id' => $otherTopic->id,
+            'file' => $file,
+        ]);
+
+        $response->assertRedirectBackWithErrors([
+            'module_topic_id' => 'Topik default harus berasal dari modul yang dipilih.',
+        ]);
+        $this->assertDatabaseCount('questions', 0);
     }
 
     public function test_admin_can_update_violation_settings(): void

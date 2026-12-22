@@ -89,6 +89,13 @@ export default function Questions({
     const [bulkProcessing, setBulkProcessing] = useState(false);
     const [moduleTarget, setModuleTarget] = useState('');
     const [topicTarget, setTopicTarget] = useState('');
+    const initialImportModuleId =
+        selectedModuleId && selectedModuleId !== 'none' ? String(selectedModuleId) : '';
+    const initialImportTopicId = initialImportModuleId
+        ? modules
+              .find((module) => String(module.id) === initialImportModuleId)
+              ?.topics?.find((topic) => String(topic.id) === String(selectedTopicId))?.id
+        : undefined;
 
     const reviewForm = useForm({
         decision: 'approve' as 'approve' | 'reject',
@@ -97,10 +104,11 @@ export default function Questions({
 
     const importForm = useForm({
         exam_id: selectedExamId ?? '',
-        module_id: selectedModuleId && selectedModuleId !== 'none' ? String(selectedModuleId) : '',
-        module_topic_id: selectedTopicId && selectedTopicId !== 'none' ? String(selectedTopicId) : '',
+        module_id: initialImportModuleId,
+        module_topic_id: initialImportTopicId ? String(initialImportTopicId) : '',
         file: null as File | null,
     });
+    const importModule = modules.find((module) => String(module.id) === importForm.data.module_id);
 
     useEffect(() => {
         setSelectedIds([]);
@@ -273,8 +281,7 @@ export default function Questions({
 
     const submitImport = (event: React.FormEvent) => {
         event.preventDefault();
-        if (!importForm.data.file) { toast.warning('Silakan pilih file Excel (.xlsx) atau CSV.'); return; }
-        if (!importForm.data.module_id || !importForm.data.module_topic_id) { toast.warning('Pilih modul dan topik tujuan import.'); return; }
+        if (!importForm.data.file) { toast.warning('Silakan pilih file Excel (.xlsx/.xlsm) atau CSV.'); return; }
         importForm.post('/admin/questions/import', {
             forceFormData: true,
             preserveScroll: true,
@@ -792,6 +799,7 @@ export default function Questions({
                                     <th className="border-b px-2.5 py-1.5">explanation</th>
                                     <th className="border-b px-2.5 py-1.5">difficulty</th>
                                     <th className="border-b px-2.5 py-1.5">module_code</th>
+                                    <th className="border-b px-2.5 py-1.5">topic_code</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[10px]">
@@ -804,6 +812,7 @@ export default function Questions({
                                     <td className="px-2.5 py-1.5">2+3=5</td>
                                     <td className="px-2.5 py-1.5">mudah</td>
                                     <td className="px-2.5 py-1.5">umum</td>
+                                    <td className="px-2.5 py-1.5">umum</td>
                                 </tr>
                                 <tr>
                                     <td className="px-2.5 py-1.5">Pilih bilangan prima</td>
@@ -814,6 +823,7 @@ export default function Questions({
                                     <td className="px-2.5 py-1.5">2 dan 3 prima</td>
                                     <td className="px-2.5 py-1.5">sedang</td>
                                     <td className="px-2.5 py-1.5">penalaran-matematika</td>
+                                    <td className="px-2.5 py-1.5">umum</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -831,14 +841,20 @@ export default function Questions({
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                         Template memakai pemisah titik koma (<code className="bg-slate-100 px-1 rounded dark:bg-slate-800">;</code>) agar kolom langsung terpisah saat dibuka di Excel. File hasil edit bisa di-import kembali tanpa diubah.
                     </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Isi <code className="bg-slate-100 px-1 rounded dark:bg-slate-800">module_code</code> dan <code className="bg-slate-100 px-1 rounded dark:bg-slate-800">topic_code</code> dengan kode yang terdaftar. Jika kosong, pilihan modul/topik default di bawah digunakan. Format .xls lama belum didukung.
+                    </p>
 
                     <form onSubmit={submitImport} className="space-y-3.5 pt-2">
                         <div>
-                            <Label htmlFor="import-module">Modul Bawaan (jika kolom module_code kosong)</Label>
+                            <Label htmlFor="import-module">Modul Default (jika module_code kosong)</Label>
                             <Select
                                 id="import-module"
                                 value={importForm.data.module_id}
-                                onChange={(e) => importForm.setData('module_id', e.target.value)}
+                                onChange={(e) => {
+                                    importForm.setData('module_id', e.target.value);
+                                    importForm.setData('module_topic_id', '');
+                                }}
                             >
                                 <option value="">- Tanpa Modul / Ikuti Excel -</option>
                                 {modules.map((m) => (
@@ -847,18 +863,44 @@ export default function Questions({
                                     </option>
                                 ))}
                             </Select>
+                            {importForm.errors.module_id && (
+                                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{importForm.errors.module_id}</p>
+                            )}
                         </div>
 
                         <div>
-                            <Label htmlFor="import-file">Pilih File (.xlsx, .xls, .csv)</Label>
+                            <Label htmlFor="import-topic">Topik Default (jika topic_code kosong)</Label>
+                            <Select
+                                id="import-topic"
+                                value={importForm.data.module_topic_id}
+                                disabled={!importModule}
+                                onChange={(e) => importForm.setData('module_topic_id', e.target.value)}
+                            >
+                                <option value="">- Tanpa default / Ikuti Excel -</option>
+                                {(importModule?.topics ?? []).map((topic) => (
+                                    <option key={topic.id} value={topic.id}>
+                                        {topic.name} ({topic.code})
+                                    </option>
+                                ))}
+                            </Select>
+                            {importForm.errors.module_topic_id && (
+                                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{importForm.errors.module_topic_id}</p>
+                            )}
+                        </div>
+
+                        <div>
+                            <Label htmlFor="import-file">Pilih File (.xlsx, .xlsm, .csv)</Label>
                             <input
                                 id="import-file"
                                 type="file"
-                                accept=".xlsx,.xls,.csv"
+                                accept=".xlsx,.xlsm,.csv"
                                 required
                                 onChange={(e) => importForm.setData('file', e.target.files?.[0] || null)}
                                 className="input h-auto py-2 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-brand-700 hover:file:bg-brand-100 dark:file:bg-brand-500/10 dark:file:text-brand-300"
                             />
+                            {importForm.errors.file && (
+                                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{importForm.errors.file}</p>
+                            )}
                         </div>
 
                         <div className="flex justify-end gap-2 pt-2">

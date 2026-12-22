@@ -513,14 +513,22 @@ class QuestionController extends Controller
             'exam_id' => ['nullable', 'exists:exams,id'],
             'module_id' => ['nullable', 'exists:modules,id'],
             'module_topic_id' => ['nullable', 'exists:module_topics,id'],
-            'file' => ['required', 'file', 'max:10240'],
+            'file' => ['required', 'file', 'extensions:csv,xlsx,xlsm', 'max:10240'],
+        ], [
+            'file.extensions' => 'Format file harus CSV, XLSX, atau XLSM. File XLS lama belum didukung.',
         ]);
 
         $examId = $request->input('exam_id') ? (int) $request->input('exam_id') : null;
         $moduleId = $request->input('module_id') ? (int) $request->input('module_id') : null;
         $topicId = $request->input('module_topic_id') ? (int) $request->input('module_topic_id') : null;
         if ($topicId) {
-            $moduleId = ModuleTopic::whereKey($topicId)->value('module_id') ?? $moduleId;
+            $topicModuleId = (int) ModuleTopic::whereKey($topicId)->value('module_id');
+            if ($moduleId && $moduleId !== $topicModuleId) {
+                return back()->withErrors([
+                    'module_topic_id' => 'Topik default harus berasal dari modul yang dipilih.',
+                ]);
+            }
+            $moduleId = $topicModuleId;
         }
         $exam = $examId ? Exam::find($examId) : null;
         if ($exam) {
@@ -544,7 +552,10 @@ class QuestionController extends Controller
 
         $msg = "Berhasil mengimport {$result['imported']} soal.";
         if ($result['failed'] > 0) {
-            $msg .= " ({$result['failed']} baris dilewati karena kosong atau tidak valid).";
+            $msg .= " {$result['failed']} baris gagal diproses.";
+            if ($result['errors'] !== []) {
+                $msg .= ' '.implode(' ', array_slice($result['errors'], 0, 5));
+            }
         }
 
         return redirect()
@@ -586,6 +597,7 @@ class QuestionController extends Controller
                 'explanation',
                 'difficulty',
                 'module_code',
+                'topic_code',
             ], $delimiter);
 
             fputcsv($output, [
@@ -606,6 +618,7 @@ class QuestionController extends Controller
                 'B',
                 'Penjelasan: 2 + 3 = 5.',
                 'mudah',
+                'umum',
                 'umum',
             ], $delimiter);
 
@@ -628,6 +641,7 @@ class QuestionController extends Controller
                 'Bilangan prima hanya habis dibagi 1 dan dirinya sendiri.',
                 'sedang',
                 'penalaran-matematika',
+                'umum',
             ], $delimiter);
 
             fclose($output);
