@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Exam;
 use App\Models\Module;
+use App\Models\ModuleTopic;
 use App\Models\ParticipantCategory;
+use App\Models\Question;
 use App\Models\User;
 use App\UserRole;
 use Illuminate\Http\RedirectResponse;
@@ -163,7 +165,7 @@ class ExamController extends Controller
                 Rule::exists('users', 'id')->where('role', UserRole::Pengawas->value),
             ],
             'topic_selections' => ['nullable', 'array'],
-            'topic_selections.*.module_topic_id' => ['required', 'integer', 'exists:module_topics,id'],
+            'topic_selections.*.module_topic_id' => ['required', 'integer', 'distinct', 'exists:module_topics,id'],
             'topic_selections.*.question_count' => ['required', 'integer', 'min:1', 'max:500'],
             'topic_selections.*.easy_count' => ['nullable', 'integer', 'min:0', 'max:500'],
             'topic_selections.*.medium_count' => ['nullable', 'integer', 'min:0', 'max:500'],
@@ -191,22 +193,50 @@ class ExamController extends Controller
             'passing_grade' => $data['passing_grade'],
             'results_visible' => (bool) ($data['results_visible'] ?? false),
         ];
-        if (! empty($data['topic_selections'])) {
-            $exam['total_questions'] = collect($data['topic_selections'])->sum('question_count');
-        }
 
         $topicSelections = [];
-        foreach (array_values($data['topic_selections'] ?? []) as $i => $row) {
+        $selectionRows = array_values($data['topic_selections'] ?? []);
+        $questionCountsByTopic = ModuleTopic::query()
+            ->whereKey(array_map(
+                fn (array $row): int => (int) $row['module_topic_id'],
+                $selectionRows,
+            ))
+            ->withCount($this->topicQuestionCountConstraints())
+            ->get()
+            ->keyBy('id');
+        $selectionErrors = [];
+
+        foreach ($selectionRows as $i => $row) {
             $easy = (int) ($row['easy_count'] ?? 0);
             $medium = (int) ($row['medium_count'] ?? 0);
             $hard = (int) ($row['hard_count'] ?? 0);
             $total = (int) $row['question_count'];
             $sum = $easy + $medium + $hard;
-            if ($sum > 0 && $sum !== $total) {
-                throw ValidationException::withMessages([
-                    'topic_selections' => 'Jumlah mudah+sedang+sulit harus sama dengan jumlah soal topik (atau biarkan rincian kesulitan 0 semua untuk ambil acak).',
-                ]);
+            $questionCounts = $questionCountsByTopic->get((int) $row['module_topic_id']);
+
+            if ($questionCounts) {
+                if ($total > $questionCounts->available_question_count) {
+                    $selectionErrors["topic_selections.{$i}.question_count"] =
+                        "Jumlah soal melebihi stok approved dan aktif ({$questionCounts->available_question_count} soal tersedia).";
+                }
+
+                foreach ([
+                    'easy_count' => ['available_easy_count', 'mudah'],
+                    'medium_count' => ['available_medium_count', 'sedang'],
+                    'hard_count' => ['available_hard_count', 'sulit'],
+                ] as $field => [$availableField, $difficultyLabel]) {
+                    if (($row[$field] ?? 0) > $questionCounts->{$availableField}) {
+                        $selectionErrors["topic_selections.{$i}.{$field}"] =
+                            "Jumlah soal {$difficultyLabel} melebihi stok yang tersedia ({$questionCounts->{$availableField}} soal).";
+                    }
+                }
             }
+
+            if ($sum > 0 && $sum !== $total) {
+                $selectionErrors["topic_selections.{$i}"] =
+                    'Jumlah mudah+sedang+sulit harus sama dengan jumlah soal topik, atau biarkan rincian kesulitan 0 semua untuk pengambilan acak.';
+            }
+
             $topicSelections[] = [
                 'module_topic_id' => (int) $row['module_topic_id'],
                 'question_count' => $total,
@@ -215,6 +245,10 @@ class ExamController extends Controller
                 'hard_count' => $hard,
                 'sort_order' => $i,
             ];
+        }
+
+        if ($selectionErrors !== []) {
+            throw ValidationException::withMessages($selectionErrors);
         }
 
         return [
@@ -289,7 +323,11 @@ class ExamController extends Controller
      */
     private function moduleTopicOptions(): array
     {
-        return Module::with(['topics' => fn ($q) => $q->where('is_active', true)->orderBy('sort_order')->orderBy('name')])
+        return Module::with(['topics' => fn ($query) => $query
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->withCount($this->topicQuestionCountConstraints())])
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->orderBy('name')
@@ -303,13 +341,26 @@ class ExamController extends Controller
                     'name' => $t->name,
                     'code' => $t->code,
                     'question_counts' => [
-                        'total' => $t->questions()->approved()->count(),
-                        'mudah' => $t->questions()->approved()->where('difficulty', 'mudah')->count(),
-                        'sedang' => $t->questions()->approved()->where('difficulty', 'sedang')->count(),
-                        'sulit' => $t->questions()->approved()->where('difficulty', 'sulit')->count(),
+                        'total' => $t->available_question_count,
+                        'mudah' => $t->available_easy_count,
+                        'sedang' => $t->available_medium_count,
+                        'sulit' => $t->available_hard_count,
                     ],
                 ])->values(),
             ])->values()->all();
+    }
+
+    /**
+     * @return array<string, \Closure>
+     */
+    private function topicQuestionCountConstraints(): array
+    {
+        return [
+            'questions as available_question_count' => fn ($query) => $query->approved(),
+            'questions as available_easy_count' => fn ($query) => $query->approved()->where('difficulty', 'mudah'),
+            'questions as available_medium_count' => fn ($query) => $query->approved()->where('difficulty', 'sedang'),
+            'questions as available_hard_count' => fn ($query) => $query->approved()->where('difficulty', 'sulit'),
+        ];
     }
 
     /**
@@ -321,8 +372,10 @@ class ExamController extends Controller
         foreach ($selections as $row) {
             $exam->topicSelections()->create($row);
         }
-        if ($selections !== []) {
-            $exam->update(['total_questions' => collect($selections)->sum('question_count')]);
-        }
+        $totalQuestions = $selections !== []
+            ? collect($selections)->sum('question_count')
+            : Question::query()->where('exam_id', $exam->id)->approved()->count();
+
+        $exam->update(['total_questions' => $totalQuestions]);
     }
 }

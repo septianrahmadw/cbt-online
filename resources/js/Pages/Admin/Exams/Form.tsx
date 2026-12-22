@@ -61,10 +61,10 @@ export default function ExamForm({
     const updateSelection = (topicId: number, patch: Partial<TopicSelection>) => {
         form.setData('topic_selections', form.data.topic_selections.map((r) => r.module_topic_id === topicId ? { ...r, ...patch } : r));
     };
-    const toggleTopic = (topicId: number, moduleId: number, checked: boolean) => {
+    const toggleTopic = (topicId: number, moduleId: number, checked: boolean, initialQuestionCount = 10) => {
         if (checked) {
             if (form.data.topic_selections.some((r) => r.module_topic_id === topicId)) return;
-            form.setData('topic_selections', [...form.data.topic_selections, { module_topic_id: topicId, module_id: moduleId, question_count: 10, easy_count: 0, medium_count: 0, hard_count: 0 }]);
+            form.setData('topic_selections', [...form.data.topic_selections, { module_topic_id: topicId, module_id: moduleId, question_count: initialQuestionCount, easy_count: 0, medium_count: 0, hard_count: 0 }]);
         } else {
             form.setData('topic_selections', form.data.topic_selections.filter((r) => r.module_topic_id !== topicId));
         }
@@ -532,39 +532,136 @@ export default function ExamForm({
                                 ) : (
                                     <div className="space-y-2">
                                         {selectedModule.topics.map((topic) => {
-                                            const selected = form.data.topic_selections.find((r) => r.module_topic_id === topic.id);
+                                            const selectionIndex = form.data.topic_selections.findIndex((row) => row.module_topic_id === topic.id);
+                                            const selected = selectionIndex >= 0 ? form.data.topic_selections[selectionIndex] : undefined;
+                                            const selectedDifficultyTotal = selected
+                                                ? selected.easy_count + selected.medium_count + selected.hard_count
+                                                : 0;
+                                            const serverErrors = {
+                                                questionCount: selectionIndex >= 0
+                                                    ? form.errors[`topic_selections.${selectionIndex}.question_count`]
+                                                    : undefined,
+                                                easyCount: selectionIndex >= 0
+                                                    ? form.errors[`topic_selections.${selectionIndex}.easy_count`]
+                                                    : undefined,
+                                                mediumCount: selectionIndex >= 0
+                                                    ? form.errors[`topic_selections.${selectionIndex}.medium_count`]
+                                                    : undefined,
+                                                hardCount: selectionIndex >= 0
+                                                    ? form.errors[`topic_selections.${selectionIndex}.hard_count`]
+                                                    : undefined,
+                                                selection: selectionIndex >= 0
+                                                    ? form.errors[`topic_selections.${selectionIndex}`]
+                                                    : undefined,
+                                            };
                                             return (
                                                 <div key={topic.id} className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                                                     <label className="flex items-start gap-3">
-                                                        <input type="checkbox" checked={!!selected} onChange={(e) => toggleTopic(topic.id, selectedModule.id, e.target.checked)} className="mt-1 h-4 w-4 rounded border-slate-300 text-brand-600" />
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={!!selected}
+                                                            disabled={!selected && topic.question_counts.total === 0}
+                                                            onChange={(e) => toggleTopic(topic.id, selectedModule.id, e.target.checked, Math.min(10, topic.question_counts.total))}
+                                                            className="mt-1 h-4 w-4 rounded border-slate-300 text-brand-600"
+                                                        />
                                                         <div className="min-w-0 flex-1">
                                                             <div className="flex flex-wrap items-center gap-2">
                                                                 <span className="text-sm font-medium text-slate-900 dark:text-white">{topic.name}</span>
                                                                 <span className="font-mono text-xs text-slate-500">{topic.code}</span>
-                                                                <span className="text-xs text-slate-500">Stok approved: {topic.question_counts.total} (M {topic.question_counts.mudah} / S {topic.question_counts.sedang} / Su {topic.question_counts.sulit})</span>
+                                                                <span className="text-xs text-slate-500 dark:text-slate-400">
+                                                                    Tersedia approved & aktif: {topic.question_counts.total}
+                                                                    {' '}(M {topic.question_counts.mudah} / S {topic.question_counts.sedang} / Su {topic.question_counts.sulit})
+                                                                </span>
                                                             </div>
                                                             {selected && (
                                                                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                                                                     <div>
                                                                         <Label>Jumlah Soal</Label>
-                                                                        <Input type="number" min={1} value={selected.question_count} onChange={(e) => updateSelection(topic.id, { question_count: Number(e.target.value) })} />
+                                                                        <Input
+                                                                            type="number"
+                                                                            min={1}
+                                                                            max={topic.question_counts.total}
+                                                                            value={selected.question_count}
+                                                                            onChange={(e) => updateSelection(topic.id, { question_count: Number(e.target.value) })}
+                                                                        />
+                                                                        {serverErrors.questionCount && (
+                                                                            <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{serverErrors.questionCount}</p>
+                                                                        )}
                                                                     </div>
                                                                     <div>
                                                                         <Label>Mudah</Label>
-                                                                        <Input type="number" min={0} value={selected.easy_count} onChange={(e) => updateSelection(topic.id, { easy_count: Number(e.target.value) })} />
+                                                                        <Input
+                                                                            type="number"
+                                                                            min={0}
+                                                                            max={topic.question_counts.mudah}
+                                                                            value={selected.easy_count}
+                                                                            onChange={(e) => updateSelection(topic.id, { easy_count: Number(e.target.value) })}
+                                                                        />
+                                                                        {serverErrors.easyCount && (
+                                                                            <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{serverErrors.easyCount}</p>
+                                                                        )}
                                                                     </div>
                                                                     <div>
                                                                         <Label>Sedang</Label>
-                                                                        <Input type="number" min={0} value={selected.medium_count} onChange={(e) => updateSelection(topic.id, { medium_count: Number(e.target.value) })} />
+                                                                        <Input
+                                                                            type="number"
+                                                                            min={0}
+                                                                            max={topic.question_counts.sedang}
+                                                                            value={selected.medium_count}
+                                                                            onChange={(e) => updateSelection(topic.id, { medium_count: Number(e.target.value) })}
+                                                                        />
+                                                                        {serverErrors.mediumCount && (
+                                                                            <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{serverErrors.mediumCount}</p>
+                                                                        )}
                                                                     </div>
                                                                     <div>
                                                                         <Label>Sulit</Label>
-                                                                        <Input type="number" min={0} value={selected.hard_count} onChange={(e) => updateSelection(topic.id, { hard_count: Number(e.target.value) })} />
+                                                                        <Input
+                                                                            type="number"
+                                                                            min={0}
+                                                                            max={topic.question_counts.sulit}
+                                                                            value={selected.hard_count}
+                                                                            onChange={(e) => updateSelection(topic.id, { hard_count: Number(e.target.value) })}
+                                                                        />
+                                                                        {serverErrors.hardCount && (
+                                                                            <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{serverErrors.hardCount}</p>
+                                                                        )}
                                                                     </div>
                                                                 </div>
                                                             )}
-                                                            {selected && (selected.easy_count + selected.medium_count + selected.hard_count > 0) && (selected.easy_count + selected.medium_count + selected.hard_count !== selected.question_count) && (
-                                                                <p className="mt-2 text-xs text-amber-600">Jumlah mudah+sedang+sulit harus sama dengan jumlah soal (atau isi 0 semua untuk acak bebas).</p>
+                                                            {serverErrors.selection && (
+                                                                <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{serverErrors.selection}</p>
+                                                            )}
+                                                            {selected && selected.question_count > topic.question_counts.total && (
+                                                                <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">
+                                                                    Jumlah soal melebihi stok tersedia ({topic.question_counts.total} soal).
+                                                                </p>
+                                                            )}
+                                                            {selected && selected.question_count < 1 && (
+                                                                <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">
+                                                                    Jumlah soal harus minimal 1.
+                                                                </p>
+                                                            )}
+                                                            {selected && selectedDifficultyTotal > 0 && selectedDifficultyTotal !== selected.question_count && (
+                                                                <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                                                                    Jumlah mudah+sedang+sulit harus sama dengan jumlah soal (atau isi 0 semua untuk acak bebas).
+                                                                </p>
+                                                            )}
+                                                            {selected && (
+                                                                <>
+                                                                    {selected.easy_count > topic.question_counts.mudah && (
+                                                                        <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">Jumlah mudah melebihi stok yang tersedia ({topic.question_counts.mudah} soal).</p>
+                                                                    )}
+                                                                    {selected.medium_count > topic.question_counts.sedang && (
+                                                                        <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">Jumlah sedang melebihi stok yang tersedia ({topic.question_counts.sedang} soal).</p>
+                                                                    )}
+                                                                    {selected.hard_count > topic.question_counts.sulit && (
+                                                                        <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">Jumlah sulit melebihi stok yang tersedia ({topic.question_counts.sulit} soal).</p>
+                                                                    )}
+                                                                </>
+                                                            )}
+                                                            {!selected && topic.question_counts.total === 0 && (
+                                                                <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">Belum ada soal approved dan aktif pada topik ini.</p>
                                                             )}
                                                         </div>
                                                     </label>

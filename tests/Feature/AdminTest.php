@@ -147,7 +147,7 @@ class AdminTest extends TestCase
             'name' => 'Jaringan',
             'code' => 'jaringan',
             'color' => 'blue',
-            'sort_order' => 1,
+            'sort_order' => 0,
             'is_active' => true,
         ]);
         $topic = $module->topics()->create([
@@ -156,6 +156,27 @@ class AdminTest extends TestCase
             'sort_order' => 0,
             'is_active' => true,
         ]);
+        $otherTopic = $module->topics()->create([
+            'name' => 'Routing',
+            'code' => 'routing',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        foreach ([
+            [$topic, 'mudah'],
+            [$topic, 'sedang'],
+            [$topic, 'sulit'],
+            [$otherTopic, 'mudah'],
+        ] as $index => [$questionTopic, $difficulty]) {
+            Question::create([
+                'module_id' => $module->id,
+                'module_topic_id' => $questionTopic->id,
+                'question_number' => $index + 1,
+                'question_text' => "Stok {$difficulty} {$index}",
+                'difficulty' => $difficulty,
+            ]);
+        }
 
         $payload = [
             'title' => 'Ujian Jaringan',
@@ -184,8 +205,20 @@ class AdminTest extends TestCase
         ]);
         $this->assertSame(2, $exam->fresh()->total_questions);
 
+        $this->get("/admin/exams/{$exam->id}/edit")
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Exams/Form')
+                ->where('exam.topic_selections.0.module_topic_id', $topic->id)
+                ->where('exam.topic_selections.0.question_count', 2)
+                ->where('modules.0.id', $module->id)
+                ->where('modules.0.topics.0.question_counts.total', 3)
+                ->where('modules.0.topics.0.question_counts.mudah', 1)
+                ->where('modules.0.topics.0.question_counts.sedang', 1)
+                ->where('modules.0.topics.0.question_counts.sulit', 1)
+            );
+
         $payload['topic_selections'] = [
-            ['module_topic_id' => $topic->id, 'question_count' => 1, 'easy_count' => 0, 'medium_count' => 0, 'hard_count' => 1],
+            ['module_topic_id' => $otherTopic->id, 'question_count' => 1, 'easy_count' => 0, 'medium_count' => 0, 'hard_count' => 0],
         ];
 
         $this->put("/admin/exams/{$exam->id}", $payload)->assertRedirect('/admin/exams');
@@ -193,10 +226,77 @@ class AdminTest extends TestCase
         $this->assertSame(1, $exam->topicSelections()->count());
         $this->assertDatabaseHas('exam_topic_selections', [
             'exam_id' => $exam->id,
-            'module_topic_id' => $topic->id,
+            'module_topic_id' => $otherTopic->id,
             'question_count' => 1,
-            'hard_count' => 1,
+            'hard_count' => 0,
         ]);
+        $this->assertDatabaseMissing('exam_topic_selections', [
+            'exam_id' => $exam->id,
+            'module_topic_id' => $topic->id,
+        ]);
+        $this->assertSame(1, $exam->fresh()->total_questions);
+
+        $this->get("/admin/exams/{$exam->id}/edit")
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('exam.topic_selections.0.module_topic_id', $otherTopic->id)
+                ->where('exam.topic_selections.0.question_count', 1)
+            );
+
+        $payload['topic_selections'] = [];
+        $this->put("/admin/exams/{$exam->id}", $payload)->assertRedirect('/admin/exams');
+
+        $this->assertSame(0, $exam->fresh()->total_questions);
+        $this->assertSame(0, $exam->topicSelections()->count());
+    }
+
+    public function test_exam_composition_rejects_totals_and_difficulty_quotas_above_real_topic_stock(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $module = Module::create([
+            'name' => 'Jaringan',
+            'code' => 'jaringan',
+            'color' => 'blue',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $topic = $module->topics()->create([
+            'name' => 'Subnetting',
+            'code' => 'subnetting',
+            'sort_order' => 0,
+            'is_active' => true,
+        ]);
+
+        foreach (['mudah', 'sedang'] as $index => $difficulty) {
+            Question::create([
+                'module_id' => $module->id,
+                'module_topic_id' => $topic->id,
+                'question_number' => $index + 1,
+                'question_text' => "Stok {$difficulty}",
+                'difficulty' => $difficulty,
+            ]);
+        }
+
+        $response = $this->from('/admin/exams/create')->post('/admin/exams', [
+            'title' => 'Ujian Stok',
+            'subject_name' => 'Jaringan',
+            'duration_minutes' => 60,
+            'exam_date' => now()->subHour()->format('Y-m-d\TH:i'),
+            'exam_end_date' => now()->addDay()->format('Y-m-d\TH:i'),
+            'is_active' => true,
+            'randomize_questions' => false,
+            'passing_grade' => 70,
+            'topic_selections' => [
+                ['module_topic_id' => $topic->id, 'question_count' => 3, 'easy_count' => 2, 'medium_count' => 1, 'hard_count' => 0],
+            ],
+        ]);
+
+        $response->assertRedirectBackWithErrors([
+            'topic_selections.0.question_count' => 'Jumlah soal melebihi stok approved dan aktif (2 soal tersedia).',
+            'topic_selections.0.easy_count' => 'Jumlah soal mudah melebihi stok yang tersedia (1 soal).',
+        ]);
+        $this->assertDatabaseMissing('exams', ['title' => 'Ujian Stok']);
+        $this->assertDatabaseCount('exam_topic_selections', 0);
     }
 
     public function test_admin_can_download_question_template(): void
