@@ -71,7 +71,6 @@ class AuthController extends Controller
         $participant->load('category:id,name,code');
 
         $exams = Exam::eligibleFor($participant)
-            ->withCount('questions')
             ->orderBy('exam_date')
             ->get(['id', 'title', 'subject_name', 'duration_minutes', 'passing_grade', 'total_questions', 'exam_date', 'exam_end_date'])
             ->map(fn (Exam $exam) => [
@@ -80,7 +79,7 @@ class AuthController extends Controller
                 'subject_name' => $exam->subject_name,
                 'duration_minutes' => $exam->duration_minutes,
                 'passing_grade' => $exam->passing_grade,
-                'questions_count' => $exam->questions_count,
+                'total_questions' => $exam->total_questions,
                 'exam_date' => $exam->exam_date?->toIso8601String(),
                 'exam_end_date' => $exam->exam_end_date?->toIso8601String(),
                 'window_state' => $exam->windowState(),

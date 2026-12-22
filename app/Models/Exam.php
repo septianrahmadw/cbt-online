@@ -123,6 +123,22 @@ class Exam extends Model
         return $this->hasMany(ExamTopicSelection::class)->orderBy('sort_order');
     }
 
+    public function syncTotalQuestions(bool $approvedOnly = false): void
+    {
+        $topicSelections = $this->topicSelections()->get(['question_count']);
+        $questions = $this->questions();
+
+        if ($approvedOnly) {
+            $questions->approved();
+        }
+
+        $totalQuestions = $topicSelections->isNotEmpty()
+            ? $topicSelections->sum('question_count')
+            : $questions->count();
+
+        $this->update(['total_questions' => $totalQuestions]);
+    }
+
     public function sessions(): HasMany
     {
         return $this->hasMany(ExamSession::class);

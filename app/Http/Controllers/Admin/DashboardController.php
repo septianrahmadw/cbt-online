@@ -42,7 +42,7 @@ class DashboardController extends Controller
             ->get();
 
         $exams = Exam::visibleTo($user)
-            ->withCount(['questions', 'results', 'sessions'])
+            ->withCount(['results', 'sessions'])
             ->latest()
             ->limit(6)
             ->get();

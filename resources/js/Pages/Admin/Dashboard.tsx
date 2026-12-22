@@ -30,7 +30,7 @@ interface ExamRow {
     title: string;
     subject_name: string;
     is_active: boolean;
-    questions_count: number;
+    total_questions: number;
     sessions_count: number;
     results_count: number;
 }
@@ -268,7 +268,7 @@ export default function Dashboard({
                                     <Badge tone={exam.is_active ? 'green' : 'slate'}>
                                         {exam.is_active ? 'Aktif' : 'Nonaktif'}
                                     </Badge>
-                                    <span>{exam.questions_count} soal</span>
+                                    <span>{exam.total_questions} soal</span>
                                     <span className="text-slate-300 dark:text-slate-600">&bull;</span>
                                     <span>{exam.results_count} selesai</span>
                                 </div>

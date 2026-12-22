@@ -162,6 +162,17 @@ class AdminTest extends TestCase
             'sort_order' => 1,
             'is_active' => true,
         ]);
+        $previousExam = Exam::create([
+            'title' => 'Ujian Lama',
+            'subject_name' => 'Jaringan',
+            'duration_minutes' => 60,
+            'exam_date' => now()->subHour(),
+            'exam_end_date' => now()->addDay(),
+            'is_active' => true,
+            'randomize_questions' => false,
+            'passing_grade' => 70,
+            'total_questions' => 1,
+        ]);
 
         foreach ([
             [$topic, 'mudah'],
@@ -170,6 +181,7 @@ class AdminTest extends TestCase
             [$otherTopic, 'mudah'],
         ] as $index => [$questionTopic, $difficulty]) {
             Question::create([
+                'exam_id' => $index === 0 ? $previousExam->id : null,
                 'module_id' => $module->id,
                 'module_topic_id' => $questionTopic->id,
                 'question_number' => $index + 1,
@@ -204,6 +216,25 @@ class AdminTest extends TestCase
             'medium_count' => 1,
         ]);
         $this->assertSame(2, $exam->fresh()->total_questions);
+        $this->assertSame(3, Question::where('module_topic_id', $topic->id)->where('exam_id', $exam->id)->count());
+        $this->assertSame(0, $previousExam->fresh()->total_questions);
+
+        $this->get('/admin/questions?exam_id='.$exam->id)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Questions')
+                ->has('questions', 3)
+                ->where('questions.0.exam_id', $exam->id)
+            );
+
+        $this->get('/admin/exams')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Exams')
+                ->where('exams.data', fn ($exams) => collect($exams)->contains(
+                    fn ($listedExam) => $listedExam['id'] === $exam->id && $listedExam['total_questions'] === 2,
+                ))
+            );
 
         $this->get("/admin/exams/{$exam->id}/edit")
             ->assertInertia(fn (Assert $page) => $page
@@ -216,6 +247,22 @@ class AdminTest extends TestCase
                 ->where('modules.0.topics.0.question_counts.sedang', 1)
                 ->where('modules.0.topics.0.question_counts.sulit', 1)
             );
+
+        $this->post('/admin/questions', [
+            'exam_id' => $exam->id,
+            'module_id' => $module->id,
+            'module_topic_id' => $topic->id,
+            'question_number' => 4,
+            'question_text' => 'Soal tambahan',
+            'score_weight' => 1,
+            'correct' => 'A',
+            'options' => [
+                'A' => ['text' => 'Benar'],
+                'B' => ['text' => 'Salah'],
+            ],
+        ])->assertRedirect('/admin/questions?exam_id='.$exam->id.'&module_id='.$module->id.'&topic_id='.$topic->id);
+
+        $this->assertSame(2, $exam->fresh()->total_questions);
 
         $payload['topic_selections'] = [
             ['module_topic_id' => $otherTopic->id, 'question_count' => 1, 'easy_count' => 0, 'medium_count' => 0, 'hard_count' => 0],
@@ -234,6 +281,8 @@ class AdminTest extends TestCase
             'exam_id' => $exam->id,
             'module_topic_id' => $topic->id,
         ]);
+        $this->assertSame(0, Question::where('module_topic_id', $topic->id)->where('exam_id', $exam->id)->count());
+        $this->assertSame(1, Question::where('module_topic_id', $otherTopic->id)->where('exam_id', $exam->id)->count());
         $this->assertSame(1, $exam->fresh()->total_questions);
 
         $this->get("/admin/exams/{$exam->id}/edit")
@@ -247,6 +296,7 @@ class AdminTest extends TestCase
 
         $this->assertSame(0, $exam->fresh()->total_questions);
         $this->assertSame(0, $exam->topicSelections()->count());
+        $this->assertSame(0, Question::where('module_topic_id', $otherTopic->id)->where('exam_id', $exam->id)->count());
     }
 
     public function test_exam_composition_rejects_totals_and_difficulty_quotas_above_real_topic_stock(): void

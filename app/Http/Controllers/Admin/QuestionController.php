@@ -828,8 +828,6 @@ class QuestionController extends Controller
             return;
         }
 
-        Exam::whereKey($examId)->update([
-            'total_questions' => Question::where('exam_id', $examId)->count(),
-        ]);
+        Exam::query()->find($examId)?->syncTotalQuestions();
     }
 }

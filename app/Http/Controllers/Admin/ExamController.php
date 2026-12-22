@@ -28,7 +28,7 @@ class ExamController extends Controller
                 'participantCategories' => fn ($query) => $query->orderBy('name')->get(['participant_categories.id', 'name', 'code']),
                 'assignedUsers:id,name,role',
             ])
-            ->withCount(['questions', 'sessions', 'results', 'participantCategories'])
+            ->withCount(['sessions', 'results', 'participantCategories'])
             ->latest()
             ->paginate(10);
 
@@ -368,14 +368,42 @@ class ExamController extends Controller
      */
     private function syncTopicSelections(Exam $exam, array $selections): void
     {
+        $previousTopicIds = $exam->topicSelections()->pluck('module_topic_id');
+        $selectedTopicIds = collect($selections)->pluck('module_topic_id')->all();
+        $removedTopicIds = $previousTopicIds->diff($selectedTopicIds)->values()->all();
+
+        if ($removedTopicIds !== []) {
+            Question::query()
+                ->where('exam_id', $exam->id)
+                ->whereIn('module_topic_id', $removedTopicIds)
+                ->update(['exam_id' => null]);
+        }
+
         $exam->topicSelections()->delete();
         foreach ($selections as $row) {
             $exam->topicSelections()->create($row);
         }
-        $totalQuestions = $selections !== []
-            ? collect($selections)->sum('question_count')
-            : Question::query()->where('exam_id', $exam->id)->approved()->count();
 
-        $exam->update(['total_questions' => $totalQuestions]);
+        if ($selectedTopicIds !== []) {
+            $previousExamIds = Question::query()
+                ->approved()
+                ->whereIn('module_topic_id', $selectedTopicIds)
+                ->whereNotNull('exam_id')
+                ->where('exam_id', '!=', $exam->id)
+                ->distinct()
+                ->pluck('exam_id');
+
+            Question::query()
+                ->approved()
+                ->whereIn('module_topic_id', $selectedTopicIds)
+                ->update(['exam_id' => $exam->id]);
+
+            Exam::query()
+                ->whereKey($previousExamIds)
+                ->get()
+                ->each(fn (Exam $previousExam) => $previousExam->syncTotalQuestions());
+        }
+
+        $exam->syncTotalQuestions(approvedOnly: true);
     }
 }

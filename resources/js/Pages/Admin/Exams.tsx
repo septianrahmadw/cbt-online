@@ -30,7 +30,6 @@ interface Exam {
     passing_grade: number;
     results_visible: boolean;
     total_questions: number;
-    questions_count: number;
     sessions_count: number;
     results_count: number;
     participant_categories_count: number;
@@ -129,7 +128,7 @@ export default function Exams({ exams }: { exams: Paginator }) {
                                     <InfoBlock
                                         icon={<BookOpen size={14} />}
                                         label="Soal"
-                                        value={`${exam.questions_count} soal`}
+                                        value={`${exam.total_questions} soal`}
                                     />
                                     <InfoBlock
                                         icon={<CheckCircle2 size={14} />}

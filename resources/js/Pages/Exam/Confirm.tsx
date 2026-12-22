@@ -24,7 +24,7 @@ interface ExamOption {
     subject_name: string;
     duration_minutes: number;
     passing_grade: number;
-    questions_count: number;
+    total_questions: number;
     exam_date: string | null;
     exam_end_date: string | null;
     window_state: WindowState;
@@ -198,7 +198,7 @@ export default function ExamConfirm({
                                                             <Clock size={12} /> {exam.duration_minutes} menit
                                                         </span>
                                                         <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100/80 px-2 py-1 dark:bg-slate-800/80">
-                                                            <LayoutList size={12} /> {exam.questions_count} soal
+                                                            <LayoutList size={12} /> {exam.total_questions} soal
                                                         </span>
                                                         <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100/80 px-2 py-1 dark:bg-slate-800/80">
                                                             <GraduationCap size={12} /> KKM {exam.passing_grade}
