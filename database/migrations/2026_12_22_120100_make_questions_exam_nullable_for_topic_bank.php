@@ -75,6 +75,10 @@ return new class extends Migration
         });
 
         Schema::table('questions', function (Blueprint $table): void {
+            $table->dropForeign(['exam_id']);
+        });
+
+        Schema::table('questions', function (Blueprint $table): void {
             $table->unsignedBigInteger('exam_id')->nullable()->change();
         });
 
