@@ -118,6 +118,11 @@ class Exam extends Model
         return $this->hasMany(Question::class)->orderBy('question_number');
     }
 
+    public function topicSelections(): HasMany
+    {
+        return $this->hasMany(ExamTopicSelection::class)->orderBy('sort_order');
+    }
+
     public function sessions(): HasMany
     {
         return $this->hasMany(ExamSession::class);

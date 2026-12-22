@@ -18,34 +18,20 @@ interface StaffOption {
     name: string;
 }
 
+interface TopicSelection { module_topic_id: number; module_id?: number; question_count: number; easy_count: number; medium_count: number; hard_count: number; }
 interface ExamData {
-    id: number;
-    title: string;
-    subject_name: string;
-    duration_minutes: number;
-    exam_date: string | null;
-    exam_end_date: string | null;
-    is_active: boolean;
-    violations_enabled: boolean | null;
-    violation_limit: number | null;
-    randomize_questions: boolean;
-    passing_grade: number;
-    results_visible: boolean;
-    category_ids: number[];
-    dosen_ids: number[];
-    pengawas_ids: number[];
+    id: number; title: string; subject_name: string; duration_minutes: number; exam_date: string | null; exam_end_date: string | null;
+    is_active: boolean; violations_enabled: boolean | null; violation_limit: number | null; randomize_questions: boolean; passing_grade: number; results_visible: boolean;
+    category_ids: number[]; dosen_ids: number[]; pengawas_ids: number[]; topic_selections?: TopicSelection[];
 }
 
+interface ModuleTopicOption { id:number; name:string; code:string; question_counts:{total:number; mudah:number; sedang:number; sulit:number}; }
+interface ModuleOption { id:number; name:string; code:string; topics: ModuleTopicOption[]; }
+
 export default function ExamForm({
-    exam,
-    categories,
-    dosens,
-    pengawas,
+    exam, categories, dosens, pengawas, modules,
 }: {
-    exam: ExamData | null;
-    categories: ExamCategoryOption[];
-    dosens: StaffOption[];
-    pengawas: StaffOption[];
+    exam: ExamData | null; categories: ExamCategoryOption[]; dosens: StaffOption[]; pengawas: StaffOption[]; modules: ModuleOption[];
 }) {
     const form = useForm({
         title: exam?.title ?? '',
@@ -67,7 +53,22 @@ export default function ExamForm({
         category_ids: (exam?.category_ids ?? []) as number[],
         dosen_ids: (exam?.dosen_ids ?? []) as number[],
         pengawas_ids: (exam?.pengawas_ids ?? []) as number[],
+        topic_selections: (exam?.topic_selections ?? []) as TopicSelection[],
     });
+    const [selectedModuleId, setSelectedModuleId] = useState<number | ''>(exam?.topic_selections?.[0]?.module_id ?? modules[0]?.id ?? '');
+    const selectedModule = modules.find((m) => m.id === Number(selectedModuleId));
+    const totalSelectedQuestions = form.data.topic_selections.reduce((n, r) => n + Number(r.question_count || 0), 0);
+    const updateSelection = (topicId: number, patch: Partial<TopicSelection>) => {
+        form.setData('topic_selections', form.data.topic_selections.map((r) => r.module_topic_id === topicId ? { ...r, ...patch } : r));
+    };
+    const toggleTopic = (topicId: number, moduleId: number, checked: boolean) => {
+        if (checked) {
+            if (form.data.topic_selections.some((r) => r.module_topic_id === topicId)) return;
+            form.setData('topic_selections', [...form.data.topic_selections, { module_topic_id: topicId, module_id: moduleId, question_count: 10, easy_count: 0, medium_count: 0, hard_count: 0 }]);
+        } else {
+            form.setData('topic_selections', form.data.topic_selections.filter((r) => r.module_topic_id !== topicId));
+        }
+    };
 
     const toggle = (field: 'category_ids' | 'dosen_ids' | 'pengawas_ids', id: number) => {
         form.setData(
@@ -496,6 +497,102 @@ export default function ExamForm({
                                 </Button>
                             </div>
                         </div>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div>
+                                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Komposisi Soal Ujian (dari Topik)</h3>
+                                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                                    Pilih topik (sub modul) dan tentukan berapa soal yang diambil dari tiap topik. Saat ujian dimulai, sistem akan mengambil soal approved/aktif secara acak sesuai komposisi ini.
+                                </p>
+                            </div>
+                            <div className="rounded-lg bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+                                Total soal ujian: {totalSelectedQuestions}
+                            </div>
+                        </div>
+                        {form.errors.topic_selections && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{form.errors.topic_selections}</p>}
+
+                        <div className="mt-4 grid gap-4 lg:grid-cols-3">
+                            <div>
+                                <Label htmlFor="module_pick">Pilih Modul</Label>
+                                <Select id="module_pick" value={String(selectedModuleId)} onChange={(e) => setSelectedModuleId(e.target.value ? Number(e.target.value) : '')}>
+                                    <option value="">Pilih modul...</option>
+                                    {modules.map((m) => (
+                                        <option key={m.id} value={m.id}>{m.name} ({m.code})</option>
+                                    ))}
+                                </Select>
+                                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Centang topik dari modul, lalu atur jumlah soal. Kamu bisa pindah modul untuk menambah topik dari modul lain.</p>
+                            </div>
+                            <div className="lg:col-span-2">
+                                {!selectedModule ? (
+                                    <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">Pilih modul untuk melihat topik.</p>
+                                ) : selectedModule.topics.length === 0 ? (
+                                    <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">Modul ini belum punya topik. Buat topik dulu di menu Modul Soal.</p>
+                                ) : (
+                                    <div className="space-y-2">
+                                        {selectedModule.topics.map((topic) => {
+                                            const selected = form.data.topic_selections.find((r) => r.module_topic_id === topic.id);
+                                            return (
+                                                <div key={topic.id} className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                                                    <label className="flex items-start gap-3">
+                                                        <input type="checkbox" checked={!!selected} onChange={(e) => toggleTopic(topic.id, selectedModule.id, e.target.checked)} className="mt-1 h-4 w-4 rounded border-slate-300 text-brand-600" />
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <span className="text-sm font-medium text-slate-900 dark:text-white">{topic.name}</span>
+                                                                <span className="font-mono text-xs text-slate-500">{topic.code}</span>
+                                                                <span className="text-xs text-slate-500">Stok approved: {topic.question_counts.total} (M {topic.question_counts.mudah} / S {topic.question_counts.sedang} / Su {topic.question_counts.sulit})</span>
+                                                            </div>
+                                                            {selected && (
+                                                                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                                                    <div>
+                                                                        <Label>Jumlah Soal</Label>
+                                                                        <Input type="number" min={1} value={selected.question_count} onChange={(e) => updateSelection(topic.id, { question_count: Number(e.target.value) })} />
+                                                                    </div>
+                                                                    <div>
+                                                                        <Label>Mudah</Label>
+                                                                        <Input type="number" min={0} value={selected.easy_count} onChange={(e) => updateSelection(topic.id, { easy_count: Number(e.target.value) })} />
+                                                                    </div>
+                                                                    <div>
+                                                                        <Label>Sedang</Label>
+                                                                        <Input type="number" min={0} value={selected.medium_count} onChange={(e) => updateSelection(topic.id, { medium_count: Number(e.target.value) })} />
+                                                                    </div>
+                                                                    <div>
+                                                                        <Label>Sulit</Label>
+                                                                        <Input type="number" min={0} value={selected.hard_count} onChange={(e) => updateSelection(topic.id, { hard_count: Number(e.target.value) })} />
+                                                                    </div>
+                                                                </div>
+                                                            )}
+                                                            {selected && (selected.easy_count + selected.medium_count + selected.hard_count > 0) && (selected.easy_count + selected.medium_count + selected.hard_count !== selected.question_count) && (
+                                                                <p className="mt-2 text-xs text-amber-600">Jumlah mudah+sedang+sulit harus sama dengan jumlah soal (atau isi 0 semua untuk acak bebas).</p>
+                                                            )}
+                                                        </div>
+                                                    </label>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {form.data.topic_selections.length > 0 && (
+                            <div className="mt-4">
+                                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Topik terpilih</p>
+                                <div className="flex flex-wrap gap-2">
+                                    {form.data.topic_selections.map((sel) => {
+                                        const mod = modules.find((m) => m.id === sel.module_id || m.topics.some((t)=>t.id===sel.module_topic_id));
+                                        const topic = mod?.topics.find((t) => t.id === sel.module_topic_id);
+                                        return (
+                                            <span key={sel.module_topic_id} className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                                {(mod?.name ?? 'Modul')} / {(topic?.name ?? `Topik #${sel.module_topic_id}`)} · {sel.question_count} soal
+                                                <button type="button" onClick={() => toggleTopic(sel.module_topic_id, sel.module_id ?? 0, false)} className="text-slate-500 hover:text-rose-600">×</button>
+                                            </span>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </Card>
             </form>

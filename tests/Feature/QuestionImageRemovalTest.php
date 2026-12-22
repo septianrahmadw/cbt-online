@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Exam;
+use App\Models\Module;
+use App\Models\ModuleTopic;
 use App\Models\Question;
 use App\Models\User;
 use App\QuestionReviewStatus;
@@ -38,6 +40,7 @@ class QuestionImageRemovalTest extends TestCase
     public function test_removing_question_image_succeeds_when_question_text_is_filled(): void
     {
         $admin = User::factory()->create();
+        [$module, $topic] = $this->moduleTopic();
         $exam = $this->createExam();
         $question = $this->createQuestion($exam, [
             'question_text' => '',
@@ -49,7 +52,7 @@ class QuestionImageRemovalTest extends TestCase
                 'question_text' => 'Teks soal pengganti gambar.',
                 'image_remove' => '1',
             ]))
-            ->assertRedirect(route('admin.questions.index', ['exam_id' => $exam->id]));
+            ->assertRedirect(route('admin.questions.index', ['exam_id' => $exam->id, 'module_id' => $module->id, 'topic_id' => $topic->id]));
 
         $fresh = $question->fresh();
         $this->assertNull($fresh->image_url);
@@ -59,6 +62,7 @@ class QuestionImageRemovalTest extends TestCase
     public function test_keeping_question_image_still_allows_empty_question_text(): void
     {
         $admin = User::factory()->create();
+        [$module, $topic] = $this->moduleTopic();
         $exam = $this->createExam();
         $question = $this->createQuestion($exam, [
             'question_text' => '',
@@ -69,7 +73,7 @@ class QuestionImageRemovalTest extends TestCase
             ->post("/admin/questions/{$question->id}", $this->payload($exam, [
                 'question_text' => '',
             ]))
-            ->assertRedirect(route('admin.questions.index', ['exam_id' => $exam->id]));
+            ->assertRedirect(route('admin.questions.index', ['exam_id' => $exam->id, 'module_id' => $module->id, 'topic_id' => $topic->id]));
 
         $fresh = $question->fresh();
         $this->assertSame('https://example.test/question-media/soal.jpg', $fresh->image_url);
@@ -82,9 +86,12 @@ class QuestionImageRemovalTest extends TestCase
      */
     private function payload(Exam $exam, array $overrides = []): array
     {
+        [$module, $topic] = $this->moduleTopic();
+
         return [
             'exam_id' => $exam->id,
-            'module_id' => '',
+            'module_id' => $module->id,
+            'module_topic_id' => $topic->id,
             'question_number' => 1,
             'type' => 'single',
             'difficulty' => '',
@@ -100,6 +107,27 @@ class QuestionImageRemovalTest extends TestCase
             'correct' => 'A',
             ...$overrides,
         ];
+    }
+
+    private ?Module $module = null;
+
+    private ?ModuleTopic $topic = null;
+
+    /**
+     * @return array{0: Module, 1: ModuleTopic}
+     */
+    private function moduleTopic(): array
+    {
+        $this->module ??= Module::firstOrCreate(
+            ['code' => 'umum'],
+            ['name' => 'Umum', 'color' => 'slate', 'sort_order' => 0, 'is_active' => true],
+        );
+        $this->topic ??= $this->module->topics()->firstOrCreate(
+            ['code' => 'umum'],
+            ['name' => 'Umum', 'sort_order' => 0, 'is_active' => true],
+        );
+
+        return [$this->module, $this->topic];
     }
 
     private function createExam(): Exam

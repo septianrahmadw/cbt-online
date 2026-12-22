@@ -21,6 +21,7 @@ class Question extends Model
     protected $fillable = [
         'exam_id',
         'module_id',
+        'module_topic_id',
         'question_number',
         'passage',
         'type',
@@ -47,6 +48,19 @@ class Question extends Model
         'current_version' => 'integer',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (self $question): void {
+            if ($question->is_active === null) {
+                $question->is_active = true;
+            }
+
+            if ($question->review_status === null) {
+                $question->review_status = QuestionReviewStatus::Approved;
+            }
+        });
+    }
+
     /**
      * @return Builder<Question>
      */
@@ -65,6 +79,11 @@ class Question extends Model
     public function module(): BelongsTo
     {
         return $this->belongsTo(Module::class);
+    }
+
+    public function topic(): BelongsTo
+    {
+        return $this->belongsTo(ModuleTopic::class, 'module_topic_id');
     }
 
     public function creator(): BelongsTo

@@ -33,8 +33,9 @@ interface Option {
 
 interface Question {
     id: number;
-    exam_id: number;
+    exam_id: number | null;
     module_id: number | null;
+    module_topic_id: number | null;
     question_number: number;
     passage: string | null;
     type: 'single' | 'multiple';
@@ -50,12 +51,8 @@ interface Question {
     can_edit: boolean;
     can_submit_review: boolean;
     can_review: boolean;
-    module: {
-        id: number;
-        name: string;
-        code: string;
-        color: string;
-    } | null;
+    module: { id: number; name: string; code: string; color: string; } | null;
+    topic: { id: number; name: string; code: string; } | null;
     options: Option[];
 }
 
@@ -66,13 +63,8 @@ interface ExamOption {
     total_questions?: number;
 }
 
-interface ModuleOption {
-    id: number;
-    name: string;
-    code: string;
-    color: string;
-    is_active: boolean;
-}
+interface TopicOption { id:number; name:string; code:string; is_active:boolean; }
+interface ModuleOption { id: number; name: string; code: string; color: string; is_active: boolean; topics?: TopicOption[]; }
 
 export default function Questions({
     exams,
@@ -81,6 +73,7 @@ export default function Questions({
     questions,
     modules,
     selectedModuleId,
+    selectedTopicId,
 }: {
     exams: ExamOption[];
     selectedExam?: ExamOption | null;
@@ -88,12 +81,14 @@ export default function Questions({
     questions: Question[];
     modules: ModuleOption[];
     selectedModuleId: string | number;
+    selectedTopicId: string | number;
 }) {
     const [importOpen, setImportOpen] = useState(false);
     const [reviewing, setReviewing] = useState<Question | null>(null);
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [bulkProcessing, setBulkProcessing] = useState(false);
     const [moduleTarget, setModuleTarget] = useState('');
+    const [topicTarget, setTopicTarget] = useState('');
 
     const reviewForm = useForm({
         decision: 'approve' as 'approve' | 'reject',
@@ -103,36 +98,27 @@ export default function Questions({
     const importForm = useForm({
         exam_id: selectedExamId ?? '',
         module_id: selectedModuleId && selectedModuleId !== 'none' ? String(selectedModuleId) : '',
+        module_topic_id: selectedTopicId && selectedTopicId !== 'none' ? String(selectedTopicId) : '',
         file: null as File | null,
     });
 
     useEffect(() => {
         setSelectedIds([]);
         setModuleTarget('');
-    }, [selectedExamId, selectedModuleId]);
+        setTopicTarget('');
+    }, [selectedExamId, selectedModuleId, selectedTopicId]);
 
     const changeExam = (examId: string) => {
-        router.get(
-            '/admin/questions',
-            { exam_id: examId, module_id: selectedModuleId || undefined },
-            { preserveState: true, replace: true }
-        );
+        router.get('/admin/questions', { exam_id: examId || undefined, module_id: selectedModuleId || undefined, topic_id: selectedTopicId || undefined }, { preserveState: true, replace: true });
     };
-
     const changeModule = (moduleId: string) => {
-        router.get(
-            '/admin/questions',
-            { exam_id: selectedExamId || undefined, module_id: moduleId || undefined },
-            { preserveState: true, replace: true }
-        );
+        router.get('/admin/questions', { exam_id: selectedExamId || undefined, module_id: moduleId || undefined, topic_id: '' }, { preserveState: true, replace: true });
     };
-
+    const changeTopic = (topicId: string) => {
+        router.get('/admin/questions', { exam_id: selectedExamId || undefined, module_id: selectedModuleId || undefined, topic_id: topicId || undefined }, { preserveState: true, replace: true });
+    };
     const resetFilter = () => {
-        router.get(
-            '/admin/questions',
-            { exam_id: selectedExamId || undefined },
-            { preserveState: true, replace: true }
-        );
+        router.get('/admin/questions', { exam_id: selectedExamId || undefined }, { preserveState: true, replace: true });
     };
 
     const remove = (question: Question) => {
@@ -154,7 +140,7 @@ export default function Questions({
     };
 
     const deleteSelected = () => {
-        if (!selectedExamId || selectedIds.length === 0) {
+        if (selectedIds.length === 0) {
             return;
         }
 
@@ -170,7 +156,7 @@ export default function Questions({
 
         router.delete('/admin/questions/bulk', {
             data: {
-                exam_id: selectedExamId,
+                ...(selectedExamId ? { exam_id: selectedExamId } : {}),
                 mode: 'selected',
                 ids: selectedIds,
             },
@@ -181,16 +167,18 @@ export default function Questions({
     };
 
     const deleteAll = () => {
-        if (!selectedExamId) {
+        if (!selectedExamId && (selectedModuleId === '' || selectedModuleId === undefined)) {
             return;
         }
 
         const scope =
-            selectedModuleId === 'none'
-                ? 'semua soal tanpa modul'
-                : selectedModuleId !== ''
-                  ? `semua soal pada modul terpilih`
-                  : 'semua soal';
+            selectedTopicId && selectedTopicId !== 'none'
+                ? 'semua soal pada topik terpilih'
+                : selectedModuleId === 'none'
+                  ? 'semua soal tanpa modul'
+                  : selectedModuleId !== ''
+                    ? 'semua soal pada modul terpilih'
+                    : 'semua soal';
 
         if (
             !window.confirm(
@@ -204,9 +192,10 @@ export default function Questions({
 
         router.delete('/admin/questions/bulk', {
             data: {
-                exam_id: selectedExamId,
+                ...(selectedExamId ? { exam_id: selectedExamId } : {}),
                 mode: 'all',
                 module_id: selectedModuleId ?? '',
+                module_topic_id: selectedTopicId ?? '',
             },
             preserveScroll: true,
             onFinish: () => setBulkProcessing(false),
@@ -215,14 +204,20 @@ export default function Questions({
     };
 
     const assignModule = () => {
-        if (!selectedExamId || selectedIds.length === 0 || moduleTarget === '') {
+        if (selectedIds.length === 0 || (moduleTarget === '' && topicTarget === '')) {
             return;
         }
 
-        const targetName =
+        const moduleName =
             moduleTarget === 'none'
                 ? 'Tanpa Modul'
-                : (modules.find((m) => String(m.id) === moduleTarget)?.name ?? 'modul terpilih');
+                : moduleTarget !== ''
+                  ? (modules.find((m) => String(m.id) === moduleTarget)?.name ?? 'modul terpilih')
+                  : (modules.find((m) => m.topics?.some((t) => String(t.id) === topicTarget))?.name ?? 'modul terpilih');
+        const topicName = topicTarget !== ''
+            ? modules.flatMap((m) => m.topics ?? []).find((t) => String(t.id) === topicTarget)?.name
+            : null;
+        const targetName = topicName ? `${moduleName} / ${topicName}` : moduleName;
 
         if (!window.confirm(`Pindahkan ${selectedIds.length} soal ke ${targetName}?`)) {
             return;
@@ -231,15 +226,17 @@ export default function Questions({
         setBulkProcessing(true);
 
         router.patch('/admin/questions/bulk-module', {
-            exam_id: selectedExamId,
+            ...(selectedExamId ? { exam_id: selectedExamId } : {}),
             ids: selectedIds,
             module_id: moduleTarget === 'none' ? null : moduleTarget,
+            module_topic_id: topicTarget || null,
         }, {
             preserveScroll: true,
             onFinish: () => setBulkProcessing(false),
             onSuccess: () => {
                 setSelectedIds([]);
                 setModuleTarget('');
+                setTopicTarget('');
             },
         });
     };
@@ -276,19 +273,12 @@ export default function Questions({
 
     const submitImport = (event: React.FormEvent) => {
         event.preventDefault();
-        if (!importForm.data.file) {
-            toast.warning('Silakan pilih file Excel (.xlsx) atau CSV.');
-            return;
-        }
-
-        importForm.setData('exam_id', selectedExamId ?? '');
+        if (!importForm.data.file) { toast.warning('Silakan pilih file Excel (.xlsx) atau CSV.'); return; }
+        if (!importForm.data.module_id || !importForm.data.module_topic_id) { toast.warning('Pilih modul dan topik tujuan import.'); return; }
         importForm.post('/admin/questions/import', {
             forceFormData: true,
             preserveScroll: true,
-            onSuccess: () => {
-                setImportOpen(false);
-                importForm.reset('file');
-            },
+            onSuccess: () => { setImportOpen(false); importForm.reset('file'); },
         });
     };
 
@@ -317,30 +307,25 @@ export default function Questions({
                     : 'Kelola soal-soal ujian'
             }
             actions={
-                selectedExamId ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                            variant="secondary"
-                            onClick={() => {
-                                importForm.setData('exam_id', selectedExamId);
-                                setImportOpen(true);
-                            }}
-                            className="h-10 text-xs sm:text-sm"
-                        >
-                            <Upload size={15} /> Import Soal
-                        </Button>
-                        <Link
-                            href={`/admin/questions/create?exam_id=${selectedExamId}${
-                                selectedModuleId && selectedModuleId !== 'none'
-                                    ? `&module_id=${selectedModuleId}`
-                                    : ''
-                            }`}
-                            className="btn-primary h-10 px-3 text-xs sm:text-sm"
-                        >
-                            <Plus size={16} /> Tambah Soal
-                        </Link>
-                    </div>
-                ) : null
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                        variant="secondary"
+                        onClick={() => setImportOpen(true)}
+                        className="h-10 text-xs sm:text-sm"
+                    >
+                        <Upload size={15} /> Import Soal
+                    </Button>
+                    <Link
+                        href={`/admin/questions/create?${new URLSearchParams({
+                            ...(selectedExamId ? { exam_id: String(selectedExamId) } : {}),
+                            ...(selectedModuleId && selectedModuleId !== 'none' ? { module_id: String(selectedModuleId) } : {}),
+                            ...(selectedTopicId && selectedTopicId !== 'none' ? { topic_id: String(selectedTopicId) } : {}),
+                        }).toString()}`}
+                        className="btn-primary h-10 px-3 text-xs sm:text-sm"
+                    >
+                        <Plus size={16} /> Tambah Soal
+                    </Link>
+                </div>
             }
         >
             {/* Filter bar */}
@@ -354,6 +339,7 @@ export default function Questions({
                                 value={selectedExamId ?? ''}
                                 onChange={(event) => changeExam(event.target.value)}
                             >
+                                <option value="">Semua Ujian (Bank Soal)</option>
                                 {exams.map((exam) => (
                                     <option key={exam.id} value={exam.id}>
                                         {exam.title} — {exam.subject_name}
@@ -364,17 +350,18 @@ export default function Questions({
 
                         <div className="w-full sm:max-w-xs">
                             <Label htmlFor="filter-module">Filter Modul</Label>
-                            <Select
-                                id="filter-module"
-                                value={String(selectedModuleId ?? '')}
-                                onChange={(event) => changeModule(event.target.value)}
-                            >
+                            <Select id="filter-module" value={String(selectedModuleId ?? '')} onChange={(e) => changeModule(e.target.value)}>
                                 <option value="">Semua Modul</option>
                                 <option value="none">Tanpa Modul</option>
-                                {modules.map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                        {m.name} ({m.code})
-                                    </option>
+                                {modules.map((m) => (<option key={m.id} value={m.id}>{m.name} ({m.code})</option>))}
+                            </Select>
+                        </div>
+                        <div className="w-full sm:max-w-xs">
+                            <Label htmlFor="filter-topic">Filter Topik</Label>
+                            <Select id="filter-topic" value={String(selectedTopicId ?? '')} onChange={(e) => changeTopic(e.target.value)} disabled={!selectedModuleId || selectedModuleId==='none'}>
+                                <option value="">Semua Topik</option>
+                                {(modules.find((m)=>String(m.id)===String(selectedModuleId))?.topics ?? []).map((t)=> (
+                                    <option key={t.id} value={String(t.id)}>{t.name}</option>
                                 ))}
                             </Select>
                         </div>
@@ -399,7 +386,7 @@ export default function Questions({
             </Card>
 
             {/* Bulk actions */}
-            {selectedExamId && questions.length > 0 && (
+            {questions.length > 0 && (
                 <Card className="mb-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-3">
@@ -424,7 +411,10 @@ export default function Questions({
                                     <Select
                                         aria-label="Pilih modul tujuan"
                                         value={moduleTarget}
-                                        onChange={(event) => setModuleTarget(event.target.value)}
+                                        onChange={(event) => {
+                                            setModuleTarget(event.target.value);
+                                            setTopicTarget('');
+                                        }}
                                         className="h-8 w-44 text-xs"
                                     >
                                         <option value="">Pindahkan ke modul...</option>
@@ -435,11 +425,26 @@ export default function Questions({
                                             </option>
                                         ))}
                                     </Select>
+                                    {moduleTarget !== '' && moduleTarget !== 'none' && (
+                                        <Select
+                                            aria-label="Pilih topik tujuan"
+                                            value={topicTarget}
+                                            onChange={(event) => setTopicTarget(event.target.value)}
+                                            className="h-8 w-44 text-xs"
+                                        >
+                                            <option value="">Pertahankan topik...</option>
+                                            {(modules.find((m) => String(m.id) === moduleTarget)?.topics ?? []).map((t) => (
+                                                <option key={t.id} value={t.id}>
+                                                    {t.name}
+                                                </option>
+                                            ))}
+                                        </Select>
+                                    )}
                                     <Button
                                         variant="success"
                                         size="sm"
                                         onClick={assignModule}
-                                        disabled={bulkProcessing || moduleTarget === ''}
+                                        disabled={bulkProcessing || (moduleTarget === '' && topicTarget === '')}
                                     >
                                         <FolderInput size={14} /> Terapkan ({selectedIds.length})
                                     </Button>
@@ -474,31 +479,24 @@ export default function Questions({
             )}
 
             {/* Content states */}
-            {exams.length === 0 ? (
-                <Card>
-                    <EmptyState>Belum ada ujian. Buat ujian terlebih dahulu di menu Daftar Ujian.</EmptyState>
-                </Card>
-            ) : questions.length === 0 ? (
+            {questions.length === 0 ? (
                 <Card>
                     <EmptyState>
-                        <p className="mb-3">Belum ada soal untuk ujian / filter modul ini.</p>
-                        {selectedExamId && (
-                            <div className="flex justify-center gap-2">
-                                <Button
-                                    variant="secondary"
-                                    onClick={() => setImportOpen(true)}
-                                    size="sm"
-                                >
-                                    <Upload size={14} /> Import Soal
-                                </Button>
-                                <Link
-                                    href={`/admin/questions/create?exam_id=${selectedExamId}`}
-                                    className="btn-primary text-xs"
-                                >
-                                    <Plus size={14} /> Tambah Soal
-                                </Link>
-                            </div>
-                        )}
+                        <p className="mb-3">Belum ada soal untuk filter ini.</p>
+                        <div className="flex justify-center gap-2">
+                            <Button variant="secondary" onClick={() => setImportOpen(true)} size="sm">
+                                <Upload size={14} /> Import Soal
+                            </Button>
+                            <Link
+                                href={`/admin/questions/create?${new URLSearchParams({
+                                    ...(selectedModuleId && selectedModuleId !== 'none' ? { module_id: String(selectedModuleId) } : {}),
+                                    ...(selectedTopicId && selectedTopicId !== 'none' ? { topic_id: String(selectedTopicId) } : {}),
+                                }).toString()}`}
+                                className="btn-primary text-xs"
+                            >
+                                <Plus size={14} /> Tambah Soal
+                            </Link>
+                        </div>
                     </EmptyState>
                 </Card>
             ) : (

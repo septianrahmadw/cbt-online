@@ -11,9 +11,11 @@ use App\Models\ExamResult;
 use App\Models\ExamSession;
 use App\Models\ExamSessionQuestion;
 use App\Models\Participant;
+use App\Models\Question;
 use App\Models\User;
 use App\Models\ViolationLog;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
@@ -56,11 +58,7 @@ class ExamService
                 return $existing;
             }
 
-            $questions = $exam->questions()->approved()->get();
-
-            if ($questions->isEmpty()) {
-                throw new RuntimeException('Soal untuk ujian ini belum tersedia.');
-            }
+            $questions = $this->pickQuestionsForSession($exam);
 
             $session = ExamSession::create([
                 'exam_id' => $exam->id,
@@ -246,5 +244,81 @@ class ExamService
 
             return ['violations' => $session->violations_count, 'forced' => $forced];
         });
+    }
+
+    /**
+     * Pick questions for a session based on exam topic selections.
+     *
+     * @return Collection<int, Question>
+     */
+    private function pickQuestionsForSession(Exam $exam)
+    {
+        $exam->loadMissing('topicSelections.topic');
+
+        if ($exam->topicSelections->isEmpty()) {
+            // Backward compatibility for legacy exams that still own questions directly.
+            $questions = $exam->questions()->approved()->get();
+
+            if ($questions->isEmpty()) {
+                throw new RuntimeException('Soal untuk ujian ini belum tersedia.');
+            }
+
+            return $questions;
+        }
+
+        $selected = collect();
+
+        foreach ($exam->topicSelections as $selection) {
+            $topic = $selection->topic;
+            $topicLabel = $topic?->name ?? 'Topik';
+
+            $approved = Question::query()
+                ->approved()
+                ->where('module_topic_id', $selection->module_topic_id)
+                ->get();
+
+            $picks = collect();
+            $hasDifficultyQuota = ($selection->easy_count + $selection->medium_count + $selection->hard_count) > 0;
+
+            if ($hasDifficultyQuota) {
+                foreach (['mudah' => $selection->easy_count, 'sedang' => $selection->medium_count, 'sulit' => $selection->hard_count] as $difficulty => $needed) {
+                    if ($needed <= 0) {
+                        continue;
+                    }
+
+                    $pool = $approved->where('difficulty', $difficulty)->shuffle()->values();
+                    if ($pool->count() < $needed) {
+                        throw new RuntimeException("Stok soal {$difficulty} untuk topik {$topicLabel} kurang ({$pool->count()}/{$needed}).");
+                    }
+
+                    $picks = $picks->merge($pool->take($needed));
+                }
+
+                $remaining = max(0, $selection->question_count - $picks->count());
+                if ($remaining > 0) {
+                    $rest = $approved->whereNotIn('id', $picks->pluck('id'))->shuffle()->take($remaining);
+                    if ($rest->count() < $remaining) {
+                        throw new RuntimeException("Stok soal untuk topik {$topicLabel} kurang.");
+                    }
+                    $picks = $picks->merge($rest);
+                }
+            } else {
+                $pool = $approved->shuffle()->values();
+                if ($pool->count() < $selection->question_count) {
+                    throw new RuntimeException("Stok soal approved untuk topik {$topicLabel} kurang ({$pool->count()}/{$selection->question_count}).");
+                }
+                $picks = $pool->take($selection->question_count);
+            }
+
+            $selected = $selected->merge($picks);
+        }
+
+        $selected = $selected->unique('id')->values();
+
+        if ($selected->isEmpty()) {
+            throw new RuntimeException('Komposisi soal ujian belum menghasilkan soal. Periksa topik dan stok soal.');
+        }
+
+        return $selected;
     }
 }

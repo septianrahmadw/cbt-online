@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Exam;
 use App\Models\Module;
+use App\Models\ModuleTopic;
 use App\Models\Question;
 use App\Models\QuestionOption;
 use App\QuestionReviewStatus;
@@ -18,12 +19,13 @@ class QuestionImportService
      */
     public function import(
         UploadedFile $file,
-        int $examId,
+        ?int $examId = null,
         ?int $defaultModuleId = null,
+        ?int $defaultTopicId = null,
         ?int $createdBy = null,
         QuestionReviewStatus $reviewStatus = QuestionReviewStatus::Approved,
     ): array {
-        $exam = Exam::findOrFail($examId);
+        $exam = $examId ? Exam::find($examId) : null;
         $rows = $this->parseFile($file);
 
         if (empty($rows)) {
@@ -35,6 +37,10 @@ class QuestionImportService
         }
 
         $modulesByCode = Module::pluck('id', 'code')->all();
+        $topicsByModuleAndCode = ModuleTopic::query()->get(['id', 'module_id', 'code'])
+            ->groupBy('module_id')
+            ->map(fn ($rows) => $rows->pluck('id', 'code')->all())
+            ->all();
         $imported = 0;
         $failed = 0;
         $errors = [];
@@ -43,14 +49,19 @@ class QuestionImportService
             $rows,
             $exam,
             $defaultModuleId,
+            $defaultTopicId,
             $modulesByCode,
+            $topicsByModuleAndCode,
             $createdBy,
             $reviewStatus,
             &$imported,
             &$failed,
             &$errors
         ) {
-            $nextNumber = (int) Question::where('exam_id', $exam->id)->max('question_number') + 1;
+            $nextNumberByTopic = [];
+            $nextLegacyNumber = $exam
+                ? ((int) Question::where('exam_id', $exam->id)->max('question_number') + 1)
+                : ((int) Question::max('question_number') + 1);
 
             foreach ($rows as $index => $row) {
                 $rowNumber = $index + 2; // header is row 1
@@ -68,6 +79,7 @@ class QuestionImportService
                 $rawType = strtolower(trim((string) ($row['type'] ?? $row['jenis'] ?? $row['tipe'] ?? 'single')));
                 $rawDifficulty = strtolower(trim((string) ($row['difficulty'] ?? $row['kesukaran'] ?? $row['tingkat_kesukaran'] ?? '')));
                 $rawModule = trim((string) ($row['module_code'] ?? $row['module'] ?? $row['modul'] ?? ''));
+                $rawTopic = trim((string) ($row['topic_code'] ?? $row['topic'] ?? $row['topik'] ?? ''));
                 $rawScore = trim((string) ($row['score_weight'] ?? $row['bobot'] ?? '1'));
                 $rawCorrect = strtoupper(trim((string) ($row['correct'] ?? $row['kunci'] ?? $row['jawaban'] ?? '')));
 
@@ -90,12 +102,41 @@ class QuestionImportService
                     $moduleId = (int) $rawModule;
                 }
 
+                $topicId = $defaultTopicId;
+                if ($moduleId && $rawTopic !== '') {
+                    $map = $topicsByModuleAndCode[$moduleId] ?? [];
+                    if (isset($map[$rawTopic])) {
+                        $topicId = $map[$rawTopic];
+                    }
+                }
+                if (! $topicId && $moduleId) {
+                    // fallback: first topic of module, atau buat topik default.
+                    $map = $topicsByModuleAndCode[$moduleId] ?? [];
+                    if ($map) {
+                        $topicId = reset($map);
+                    } else {
+                        $topic = ModuleTopic::firstOrCreate(
+                            ['module_id' => $moduleId, 'code' => 'umum'],
+                            ['name' => 'Umum', 'description' => 'Topik default', 'sort_order' => 0, 'is_active' => true],
+                        );
+                        $topicsByModuleAndCode[$moduleId]['umum'] = $topic->id;
+                        $topicId = $topic->id;
+                    }
+                }
+
                 $scoreWeight = is_numeric($rawScore) && (float) $rawScore > 0 ? (float) $rawScore : 1.0;
+                if ($topicId) {
+                    $nextNumberByTopic[$topicId] = ($nextNumberByTopic[$topicId] ?? ((int) Question::where('module_topic_id', $topicId)->max('question_number') + 1));
+                    $questionNumber = $nextNumberByTopic[$topicId]++;
+                } else {
+                    $questionNumber = $nextLegacyNumber++;
+                }
 
                 $question = Question::create([
-                    'exam_id' => $exam->id,
+                    'exam_id' => $exam?->id,
                     'module_id' => $moduleId,
-                    'question_number' => $nextNumber++,
+                    'module_topic_id' => $topicId,
+                    'question_number' => $questionNumber,
                     'passage' => $passage !== '' ? $passage : null,
                     'type' => $type,
                     'difficulty' => $difficulty,
@@ -152,9 +193,11 @@ class QuestionImportService
                 $imported++;
             }
 
-            $exam->update([
-                'total_questions' => Question::where('exam_id', $exam->id)->count(),
-            ]);
+            if ($exam) {
+                $exam->update([
+                    'total_questions' => Question::where('exam_id', $exam->id)->count(),
+                ]);
+            }
         });
 
         return [

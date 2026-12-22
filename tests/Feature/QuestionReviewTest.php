@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Exam;
+use App\Models\Module;
+use App\Models\ModuleTopic;
 use App\Models\Participant;
 use App\Models\Question;
 use App\Models\User;
@@ -22,10 +24,13 @@ class QuestionReviewTest extends TestCase
         $dosen = User::factory()->dosen()->create();
         $exam = $this->createExam();
         $exam->assignedUsers()->attach($dosen->id, ['assigned_by' => $admin->id]);
+        [$module, $topic] = $this->moduleTopic();
 
         $this->actingAs($dosen)
             ->post('/admin/questions', [
                 'exam_id' => $exam->id,
+                'module_id' => $module->id,
+                'module_topic_id' => $topic->id,
                 'question_number' => 1,
                 'question_text' => 'Berapakah 2 + 2?',
                 'score_weight' => 1,
@@ -35,7 +40,11 @@ class QuestionReviewTest extends TestCase
                     ['label' => 'B', 'text' => '5'],
                 ],
             ])
-            ->assertRedirect('/admin/questions?exam_id='.$exam->id);
+            ->assertRedirect(route('admin.questions.index', [
+                'exam_id' => $exam->id,
+                'module_id' => $module->id,
+                'topic_id' => $topic->id,
+            ]));
 
         $question = Question::firstOrFail();
 
@@ -116,6 +125,23 @@ class QuestionReviewTest extends TestCase
 
         $this->assertCount(1, $session->sessionQuestions);
         $this->assertSame($approved->id, $session->sessionQuestions->first()->question_id);
+    }
+
+    /**
+     * @return array{0: Module, 1: ModuleTopic}
+     */
+    private function moduleTopic(): array
+    {
+        $module = Module::firstOrCreate(
+            ['code' => 'umum'],
+            ['name' => 'Umum', 'color' => 'slate', 'sort_order' => 0, 'is_active' => true],
+        );
+        $topic = $module->topics()->firstOrCreate(
+            ['code' => 'umum'],
+            ['name' => 'Umum', 'sort_order' => 0, 'is_active' => true],
+        );
+
+        return [$module, $topic];
     }
 
     private function createExam(): Exam

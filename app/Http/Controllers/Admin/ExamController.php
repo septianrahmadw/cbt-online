@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Exam;
+use App\Models\Module;
 use App\Models\ParticipantCategory;
 use App\Models\User;
 use App\UserRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -41,6 +43,7 @@ class ExamController extends Controller
             'exam' => null,
             'categories' => $this->categoryOptions(),
             ...$this->staffOptions(),
+            'modules' => $this->moduleTopicOptions(),
         ]);
     }
 
@@ -55,6 +58,7 @@ class ExamController extends Controller
         ]);
         $exam->participantCategories()->sync($data['category_ids']);
         $this->syncAssignments($exam, $data, $request);
+        $this->syncTopicSelections($exam, $data['topic_selections']);
 
         return redirect()
             ->route('admin.exams.index')
@@ -65,7 +69,7 @@ class ExamController extends Controller
     {
         $this->authorize('update', $exam);
 
-        $exam->load(['participantCategories:id,name,code', 'assignedUsers:id,name,role']);
+        $exam->load(['participantCategories:id,name,code', 'assignedUsers:id,name,role', 'topicSelections.topic:id,name,module_id']);
 
         return Inertia::render('Admin/Exams/Form', [
             'exam' => [
@@ -90,9 +94,18 @@ class ExamController extends Controller
                     ->where('role', UserRole::Pengawas)
                     ->pluck('id')
                     ->values(),
+                'topic_selections' => $exam->topicSelections->map(fn ($s) => [
+                    'module_topic_id' => $s->module_topic_id,
+                    'module_id' => $s->topic?->module_id,
+                    'question_count' => $s->question_count,
+                    'easy_count' => $s->easy_count,
+                    'medium_count' => $s->medium_count,
+                    'hard_count' => $s->hard_count,
+                ])->values(),
             ],
             'categories' => $this->categoryOptions(),
             ...$this->staffOptions(),
+            'modules' => $this->moduleTopicOptions(),
         ]);
     }
 
@@ -104,6 +117,7 @@ class ExamController extends Controller
         $exam->update($data['exam']);
         $exam->participantCategories()->sync($data['category_ids']);
         $this->syncAssignments($exam, $data, $request);
+        $this->syncTopicSelections($exam, $data['topic_selections']);
 
         return redirect()
             ->route('admin.exams.index')
@@ -120,7 +134,7 @@ class ExamController extends Controller
     }
 
     /**
-     * @return array{exam: array<string, mixed>, category_ids: array<int>, dosen_ids: array<int>, pengawas_ids: array<int>}
+     * @return array{exam: array<string, mixed>, category_ids: array<int>, dosen_ids: array<int>, pengawas_ids: array<int>, topic_selections: array<int, array<string,int>>}
      */
     private function validated(Request $request): array
     {
@@ -148,6 +162,12 @@ class ExamController extends Controller
                 'integer',
                 Rule::exists('users', 'id')->where('role', UserRole::Pengawas->value),
             ],
+            'topic_selections' => ['nullable', 'array'],
+            'topic_selections.*.module_topic_id' => ['required', 'integer', 'exists:module_topics,id'],
+            'topic_selections.*.question_count' => ['required', 'integer', 'min:1', 'max:500'],
+            'topic_selections.*.easy_count' => ['nullable', 'integer', 'min:0', 'max:500'],
+            'topic_selections.*.medium_count' => ['nullable', 'integer', 'min:0', 'max:500'],
+            'topic_selections.*.hard_count' => ['nullable', 'integer', 'min:0', 'max:500'],
         ]);
 
         $violationSetting = $data['violation_setting'] ?? 'global';
@@ -171,12 +191,38 @@ class ExamController extends Controller
             'passing_grade' => $data['passing_grade'],
             'results_visible' => (bool) ($data['results_visible'] ?? false),
         ];
+        if (! empty($data['topic_selections'])) {
+            $exam['total_questions'] = collect($data['topic_selections'])->sum('question_count');
+        }
+
+        $topicSelections = [];
+        foreach (array_values($data['topic_selections'] ?? []) as $i => $row) {
+            $easy = (int) ($row['easy_count'] ?? 0);
+            $medium = (int) ($row['medium_count'] ?? 0);
+            $hard = (int) ($row['hard_count'] ?? 0);
+            $total = (int) $row['question_count'];
+            $sum = $easy + $medium + $hard;
+            if ($sum > 0 && $sum !== $total) {
+                throw ValidationException::withMessages([
+                    'topic_selections' => 'Jumlah mudah+sedang+sulit harus sama dengan jumlah soal topik (atau biarkan rincian kesulitan 0 semua untuk ambil acak).',
+                ]);
+            }
+            $topicSelections[] = [
+                'module_topic_id' => (int) $row['module_topic_id'],
+                'question_count' => $total,
+                'easy_count' => $easy,
+                'medium_count' => $medium,
+                'hard_count' => $hard,
+                'sort_order' => $i,
+            ];
+        }
 
         return [
             'exam' => $exam,
             'category_ids' => $data['category_ids'] ?? [],
             'dosen_ids' => $data['dosen_ids'] ?? [],
             'pengawas_ids' => $data['pengawas_ids'] ?? [],
+            'topic_selections' => $topicSelections,
         ];
     }
 
@@ -236,5 +282,47 @@ class ExamController extends Controller
                 ->values()
                 ->all(),
         ];
+    }
+
+    /**
+     * @return array<int, array<string,mixed>>
+     */
+    private function moduleTopicOptions(): array
+    {
+        return Module::with(['topics' => fn ($q) => $q->where('is_active', true)->orderBy('sort_order')->orderBy('name')])
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get()
+            ->map(fn ($m) => [
+                'id' => $m->id,
+                'name' => $m->name,
+                'code' => $m->code,
+                'topics' => $m->topics->map(fn ($t) => [
+                    'id' => $t->id,
+                    'name' => $t->name,
+                    'code' => $t->code,
+                    'question_counts' => [
+                        'total' => $t->questions()->approved()->count(),
+                        'mudah' => $t->questions()->approved()->where('difficulty', 'mudah')->count(),
+                        'sedang' => $t->questions()->approved()->where('difficulty', 'sedang')->count(),
+                        'sulit' => $t->questions()->approved()->where('difficulty', 'sulit')->count(),
+                    ],
+                ])->values(),
+            ])->values()->all();
+    }
+
+    /**
+     * @param  array<int, array<string,int>>  $selections
+     */
+    private function syncTopicSelections(Exam $exam, array $selections): void
+    {
+        $exam->topicSelections()->delete();
+        foreach ($selections as $row) {
+            $exam->topicSelections()->create($row);
+        }
+        if ($selections !== []) {
+            $exam->update(['total_questions' => collect($selections)->sum('question_count')]);
+        }
     }
 }

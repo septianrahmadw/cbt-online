@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AuthController as AdminAuthController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\ExamController;
 use App\Http\Controllers\Admin\ModuleController;
+use App\Http\Controllers\Admin\ModuleTopicController;
 use App\Http\Controllers\Admin\ParticipantCategoryController;
 use App\Http\Controllers\Admin\ParticipantController;
 use App\Http\Controllers\Admin\QuestionController;
@@ -49,6 +50,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::resource('participants', ParticipantController::class)->except(['create', 'show', 'edit']);
 
             Route::resource('modules', ModuleController::class);
+            Route::get('modules/{module}/topics/create', [ModuleTopicController::class, 'create'])->name('modules.topics.create');
+            Route::post('modules/{module}/topics', [ModuleTopicController::class, 'store'])->name('modules.topics.store');
+            Route::get('modules/{module}/topics/{topic}/edit', [ModuleTopicController::class, 'edit'])->name('modules.topics.edit');
+            Route::put('modules/{module}/topics/{topic}', [ModuleTopicController::class, 'update'])->name('modules.topics.update');
+            Route::delete('modules/{module}/topics/{topic}', [ModuleTopicController::class, 'destroy'])->name('modules.topics.destroy');
 
             Route::post('questions/{question}/review', [QuestionController::class, 'review'])->name('questions.review');
 

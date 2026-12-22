@@ -29,8 +29,9 @@ interface OptionItem {
 
 interface QuestionData {
     id: number;
-    exam_id: number;
+    exam_id: number | null;
     module_id: number | null;
+    module_topic_id: number | null;
     question_number: number;
     passage: string | null;
     type: 'single' | 'multiple';
@@ -58,13 +59,8 @@ interface ExamOption {
     subject_name: string;
 }
 
-interface ModuleOption {
-    id: number;
-    name: string;
-    code: string;
-    color: string;
-    is_active: boolean;
-}
+interface TopicOption { id: number; name: string; code: string; is_active: boolean; questions_count?: number; }
+interface ModuleOption { id: number; name: string; code: string; color: string; is_active: boolean; topics?: TopicOption[]; }
 
 const DEFAULT_LABELS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 
@@ -74,6 +70,7 @@ export default function QuestionForm({
     selectedExamId,
     modules,
     selectedModuleId,
+    selectedTopicId,
     nextQuestionNumber,
 }: {
     exams: ExamOption[];
@@ -81,6 +78,7 @@ export default function QuestionForm({
     selectedExamId: number | null;
     modules: ModuleOption[];
     selectedModuleId: number | null;
+    selectedTopicId: number | null;
     nextQuestionNumber: number;
 }) {
     const initialOptions: OptionItem[] = question?.options?.length
@@ -107,8 +105,9 @@ export default function QuestionForm({
     const [previewLatex, setPreviewLatex] = useState(false);
 
     const form = useForm({
-        exam_id: question?.exam_id ?? selectedExamId ?? exams[0]?.id ?? '',
+        exam_id: question?.exam_id ?? selectedExamId ?? '',
         module_id: question?.module_id ?? selectedModuleId ?? '',
+        module_topic_id: question?.module_topic_id ?? selectedTopicId ?? '',
         question_number: question?.question_number ?? nextQuestionNumber ?? 1,
         type: question?.type ?? 'single',
         difficulty: question?.difficulty ?? '',
@@ -223,8 +222,9 @@ export default function QuestionForm({
         }
 
         const formData = new FormData();
-        formData.append('exam_id', String(form.data.exam_id));
+        if (form.data.exam_id) formData.append('exam_id', String(form.data.exam_id));
         formData.append('module_id', form.data.module_id ? String(form.data.module_id) : '');
+        formData.append('module_topic_id', form.data.module_topic_id ? String(form.data.module_topic_id) : '');
         formData.append('question_number', String(form.data.question_number));
         formData.append('type', form.data.type);
         formData.append('difficulty', form.data.difficulty || '');
@@ -320,39 +320,35 @@ export default function QuestionForm({
                     {/* Top Metadata Grid */}
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <div>
-                            <Label htmlFor="exam_id">
-                                Ujian <span className="text-red-500">*</span>
-                            </Label>
-                            <Select
-                                id="exam_id"
-                                value={form.data.exam_id}
-                                onChange={(e) => form.setData('exam_id', Number(e.target.value))}
-                                required
-                            >
-                                {exams.map((exam) => (
-                                    <option key={exam.id} value={exam.id}>
-                                        {exam.title}
-                                    </option>
-                                ))}
-                            </Select>
-                        </div>
-
-                        <div>
-                            <Label htmlFor="module_id">
-                                Modul Soal <span className="text-slate-400 font-normal">(opsional)</span>
-                            </Label>
-                            <Select
-                                id="module_id"
-                                value={form.data.module_id}
-                                onChange={(e) => form.setData('module_id', e.target.value ? Number(e.target.value) : '')}
-                            >
-                                <option value="">- Tanpa Modul / Umum -</option>
+                            <Label htmlFor="module_id">Modul <span className="text-red-500">*</span></Label>
+                            <Select id="module_id" value={String(form.data.module_id ?? '')} onChange={(e) => { form.setData('module_id', e.target.value); form.setData('module_topic_id', ''); }} required>
+                                <option value="">Pilih modul...</option>
                                 {modules.map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                        {m.name} ({m.code})
-                                    </option>
+                                    <option key={m.id} value={String(m.id)}>{m.name} ({m.code}){m.is_active ? '' : ' — nonaktif'}</option>
                                 ))}
                             </Select>
+                            {form.errors.module_id && <p className="mt-1 text-xs text-rose-600">{form.errors.module_id}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="module_topic_id">Topik (Sub Modul) <span className="text-red-500">*</span></Label>
+                            <Select id="module_topic_id" value={String(form.data.module_topic_id ?? '')} onChange={(e) => form.setData('module_topic_id', e.target.value)} required disabled={!form.data.module_id}>
+                                <option value="">{form.data.module_id ? 'Pilih topik...' : 'Pilih modul dulu'}</option>
+                                {(modules.find((m) => String(m.id) === String(form.data.module_id))?.topics ?? []).map((t) => (
+                                    <option key={t.id} value={String(t.id)}>{t.name} ({t.code}){t.is_active ? '' : ' — nonaktif'}</option>
+                                ))}
+                            </Select>
+                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Soal disimpan ke bank soal topik ini.</p>
+                            {form.errors.module_topic_id && <p className="mt-1 text-xs text-rose-600">{form.errors.module_topic_id}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="exam_id">Tautkan Ujian (opsional)</Label>
+                            <Select id="exam_id" value={String(form.data.exam_id ?? '')} onChange={(e) => form.setData('exam_id', e.target.value)}>
+                                <option value="">(Tidak ditautkan langsung)</option>
+                                {exams.map((exam) => (
+                                    <option key={exam.id} value={String(exam.id)}>{exam.title}</option>
+                                ))}
+                            </Select>
+                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Komposisi ujian diatur dari pemilihan topik di menu Ujian.</p>
                         </div>
 
                         <div>

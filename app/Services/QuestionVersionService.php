@@ -62,6 +62,7 @@ class QuestionVersionService
         return [
             'exam_id' => $question->exam_id,
             'module_id' => $question->module_id,
+            'module_topic_id' => $question->module_topic_id,
             'question_number' => $question->question_number,
             'passage' => $question->passage,
             'type' => $question->type,
@@ -104,6 +105,7 @@ class QuestionVersionService
             $question->update([
                 'exam_id' => $version->data['exam_id'],
                 'module_id' => $version->data['module_id'],
+                'module_topic_id' => $version->data['module_topic_id'] ?? null,
                 'question_number' => $version->data['question_number'],
                 'passage' => $version->data['passage'],
                 'type' => $version->data['type'],

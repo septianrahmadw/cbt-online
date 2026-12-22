@@ -35,7 +35,7 @@ class QuestionPolicy
         return $user->isDosen()
             && (int) $question->created_by === $user->id
             && $question->review_status?->isEditableByDosen()
-            && $this->isAssignedToExam($user, $question);
+            && $this->canManageQuestionContext($user, $question);
     }
 
     public function delete(User $user, Question $question): bool
@@ -53,10 +53,15 @@ class QuestionPolicy
         return $user->isAdmin();
     }
 
-    private function isAssignedToExam(User $user, Question $question): bool
+    private function canManageQuestionContext(User $user, Question $question): bool
     {
-        return $question->exam()
-            ->whereHas('assignedUsers', fn ($query) => $query->where('users.id', $user->id))
-            ->exists();
+        if ($question->exam_id) {
+            return $question->exam()
+                ->whereHas('assignedUsers', fn ($query) => $query->where('users.id', $user->id))
+                ->exists();
+        }
+
+        // Bank soal berbasis topik/modul: dosen pemilik soal boleh kelola.
+        return $question->module_topic_id !== null || $question->module_id !== null || (int) $question->created_by === $user->id;
     }
 }

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Exam;
 use App\Models\InstitutionSetting;
 use App\Models\Module;
+use App\Models\ModuleTopic;
 use App\Models\Participant;
 use App\Models\ParticipantCategory;
 use App\Models\Question;
@@ -56,9 +57,24 @@ class AdminTest extends TestCase
         ])->assertRedirect('/admin/exams');
 
         $exam = Exam::where('title', 'Ujian Contoh')->firstOrFail();
+        $module = Module::create([
+            'name' => 'Matematika Dasar',
+            'code' => 'matematika-dasar',
+            'color' => 'blue',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $topic = $module->topics()->create([
+            'name' => 'Aritmatika',
+            'code' => 'aritmatika',
+            'sort_order' => 0,
+            'is_active' => true,
+        ]);
 
         $this->post('/admin/questions', [
             'exam_id' => $exam->id,
+            'module_id' => $module->id,
+            'module_topic_id' => $topic->id,
             'question_number' => 1,
             'question_text' => 'Berapakah $2 + 2$?',
             'score_weight' => 1,
@@ -67,15 +83,119 @@ class AdminTest extends TestCase
                 'A' => ['text' => '4'],
                 'B' => ['text' => '5'],
             ],
-        ])->assertRedirect('/admin/questions?exam_id='.$exam->id);
+        ])->assertRedirect('/admin/questions?exam_id='.$exam->id.'&module_id='.$module->id.'&topic_id='.$topic->id);
 
         $this->assertDatabaseHas('questions', [
             'exam_id' => $exam->id,
+            'module_id' => $module->id,
+            'module_topic_id' => $topic->id,
             'question_number' => 1,
         ]);
         $this->assertDatabaseHas('question_options', [
             'label' => 'A',
             'is_correct' => true,
+        ]);
+    }
+
+    public function test_admin_can_manage_module_topics(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $module = Module::create([
+            'name' => 'Jaringan',
+            'code' => 'jaringan',
+            'color' => 'blue',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        $this->post("/admin/modules/{$module->id}/topics", [
+            'name' => 'Subnetting',
+            'code' => 'subnetting',
+            'description' => 'Materi subnetting',
+            'sort_order' => 0,
+            'is_active' => true,
+        ])->assertRedirect("/admin/modules/{$module->id}");
+
+        $topic = ModuleTopic::where('module_id', $module->id)->where('code', 'subnetting')->firstOrFail();
+
+        $this->put("/admin/modules/{$module->id}/topics/{$topic->id}", [
+            'name' => 'Subnetting Dasar',
+            'code' => 'subnetting',
+            'description' => 'Materi subnetting dasar',
+            'sort_order' => 1,
+            'is_active' => false,
+        ])->assertRedirect("/admin/modules/{$module->id}");
+
+        $this->assertDatabaseHas('module_topics', [
+            'id' => $topic->id,
+            'name' => 'Subnetting Dasar',
+            'is_active' => false,
+        ]);
+
+        $this->delete("/admin/modules/{$module->id}/topics/{$topic->id}")
+            ->assertRedirect("/admin/modules/{$module->id}");
+
+        $this->assertDatabaseMissing('module_topics', ['id' => $topic->id]);
+    }
+
+    public function test_admin_can_compose_exam_from_topics(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $module = Module::create([
+            'name' => 'Jaringan',
+            'code' => 'jaringan',
+            'color' => 'blue',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $topic = $module->topics()->create([
+            'name' => 'Subnetting',
+            'code' => 'subnetting',
+            'sort_order' => 0,
+            'is_active' => true,
+        ]);
+
+        $payload = [
+            'title' => 'Ujian Jaringan',
+            'subject_name' => 'Jaringan',
+            'duration_minutes' => 60,
+            'exam_date' => now()->subHour()->format('Y-m-d\TH:i'),
+            'exam_end_date' => now()->addDay()->format('Y-m-d\TH:i'),
+            'is_active' => true,
+            'randomize_questions' => false,
+            'passing_grade' => 70,
+            'topic_selections' => [
+                ['module_topic_id' => $topic->id, 'question_count' => 2, 'easy_count' => 1, 'medium_count' => 1, 'hard_count' => 0],
+            ],
+        ];
+
+        $this->post('/admin/exams', $payload)->assertRedirect('/admin/exams');
+
+        $exam = Exam::where('title', 'Ujian Jaringan')->firstOrFail();
+
+        $this->assertDatabaseHas('exam_topic_selections', [
+            'exam_id' => $exam->id,
+            'module_topic_id' => $topic->id,
+            'question_count' => 2,
+            'easy_count' => 1,
+            'medium_count' => 1,
+        ]);
+        $this->assertSame(2, $exam->fresh()->total_questions);
+
+        $payload['topic_selections'] = [
+            ['module_topic_id' => $topic->id, 'question_count' => 1, 'easy_count' => 0, 'medium_count' => 0, 'hard_count' => 1],
+        ];
+
+        $this->put("/admin/exams/{$exam->id}", $payload)->assertRedirect('/admin/exams');
+
+        $this->assertSame(1, $exam->topicSelections()->count());
+        $this->assertDatabaseHas('exam_topic_selections', [
+            'exam_id' => $exam->id,
+            'module_topic_id' => $topic->id,
+            'question_count' => 1,
+            'hard_count' => 1,
         ]);
     }
 

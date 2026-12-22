@@ -30,4 +30,9 @@ class Module extends Model
     {
         return $this->hasMany(Question::class);
     }
+
+    public function topics(): HasMany
+    {
+        return $this->hasMany(ModuleTopic::class)->orderBy('sort_order')->orderBy('name');
+    }
 }

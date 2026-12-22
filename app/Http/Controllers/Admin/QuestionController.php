@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Exam;
 use App\Models\Module;
+use App\Models\ModuleTopic;
 use App\Models\Question;
 use App\Models\QuestionOption;
 use App\QuestionReviewStatus;
@@ -33,7 +34,7 @@ class QuestionController extends Controller
         $exams = Exam::visibleTo($request->user())
             ->orderBy('title')
             ->get(['id', 'title', 'subject_name', 'total_questions']);
-        $selectedExamId = $request->integer('exam_id') ?: $exams->first()?->id;
+        $selectedExamId = $request->integer('exam_id') ?: null;
         $selectedExam = $selectedExamId ? $exams->firstWhere('id', $selectedExamId) : null;
 
         if ($selectedExamId && ! $selectedExam) {
@@ -43,50 +44,56 @@ class QuestionController extends Controller
         $modules = $this->moduleOptions();
         $selectedModuleId = $request->input('module_id');
 
-        $questions = $selectedExamId
-            ? Question::with(['options', 'module:id,name,code,color'])
-                ->where('exam_id', $selectedExamId)
-                ->when($selectedModuleId === 'none', fn ($query) => $query->whereNull('module_id'))
-                ->when(
-                    is_numeric($selectedModuleId),
-                    fn ($query) => $query->where('module_id', (int) $selectedModuleId)
-                )
-                ->orderBy('question_number')
-                ->get()
-                ->map(fn (Question $question) => [
-                    'id' => $question->id,
-                    'exam_id' => $question->exam_id,
-                    'module_id' => $question->module_id,
-                    'question_number' => $question->question_number,
-                    'passage' => $question->passage,
-                    'type' => $question->type ?: 'single',
-                    'difficulty' => $question->difficulty,
-                    'question_text' => $question->question_text,
-                    'image_url' => $question->image_url,
-                    'explanation' => $question->explanation,
-                    'is_active' => (bool) $question->is_active,
-                    'score_weight' => (float) $question->score_weight,
-                    'review_status' => $question->review_status?->value,
-                    'review_status_label' => $question->review_status?->label(),
-                    'review_note' => $question->review_note,
-                    'can_edit' => $request->user()->can('update', $question),
-                    'can_submit_review' => $request->user()->can('submitForReview', $question),
-                    'can_review' => $request->user()->can('review', $question),
-                    'module' => $question->module ? [
-                        'id' => $question->module->id,
-                        'name' => $question->module->name,
-                        'code' => $question->module->code,
-                        'color' => $question->module->color,
-                    ] : null,
-                    'options' => $question->options->map(fn (QuestionOption $option) => [
-                        'id' => $option->id,
-                        'label' => $option->label,
-                        'option_text' => $option->option_text,
-                        'image_url' => $option->image_url,
-                        'is_correct' => (bool) $option->is_correct,
-                    ]),
-                ])
-            : collect();
+        $selectedTopicId = $request->input('topic_id');
+        $questions = Question::with(['options', 'module:id,name,code,color', 'topic:id,name,code,module_id'])
+            ->when($selectedExamId, fn ($q) => $q->where('exam_id', $selectedExamId))
+            ->when($selectedModuleId === 'none', fn ($query) => $query->whereNull('module_id'))
+            ->when(is_numeric($selectedModuleId), fn ($query) => $query->where('module_id', (int) $selectedModuleId))
+            ->when($selectedTopicId === 'none', fn ($query) => $query->whereNull('module_topic_id'))
+            ->when(is_numeric($selectedTopicId), fn ($query) => $query->where('module_topic_id', (int) $selectedTopicId))
+            ->orderBy('module_id')
+            ->orderBy('module_topic_id')
+            ->orderBy('question_number')
+            ->get()
+            ->map(fn (Question $question) => [
+                'id' => $question->id,
+                'exam_id' => $question->exam_id,
+                'module_id' => $question->module_id,
+                'module_topic_id' => $question->module_topic_id,
+                'question_number' => $question->question_number,
+                'passage' => $question->passage,
+                'type' => $question->type ?: 'single',
+                'difficulty' => $question->difficulty,
+                'question_text' => $question->question_text,
+                'image_url' => $question->image_url,
+                'explanation' => $question->explanation,
+                'is_active' => (bool) $question->is_active,
+                'score_weight' => (float) $question->score_weight,
+                'review_status' => $question->review_status?->value,
+                'review_status_label' => $question->review_status?->label(),
+                'review_note' => $question->review_note,
+                'can_edit' => $request->user()->can('update', $question),
+                'can_submit_review' => $request->user()->can('submitForReview', $question),
+                'can_review' => $request->user()->can('review', $question),
+                'module' => $question->module ? [
+                    'id' => $question->module->id,
+                    'name' => $question->module->name,
+                    'code' => $question->module->code,
+                    'color' => $question->module->color,
+                ] : null,
+                'topic' => $question->topic ? [
+                    'id' => $question->topic->id,
+                    'name' => $question->topic->name,
+                    'code' => $question->topic->code,
+                ] : null,
+                'options' => $question->options->map(fn (QuestionOption $option) => [
+                    'id' => $option->id,
+                    'label' => $option->label,
+                    'option_text' => $option->option_text,
+                    'image_url' => $option->image_url,
+                    'is_correct' => (bool) $option->is_correct,
+                ]),
+            ]);
 
         return Inertia::render('Admin/Questions', [
             'exams' => $exams,
@@ -95,6 +102,7 @@ class QuestionController extends Controller
             'questions' => $questions,
             'modules' => $modules,
             'selectedModuleId' => $selectedModuleId ?? '',
+            'selectedTopicId' => $selectedTopicId ?? '',
         ]);
     }
 
@@ -103,23 +111,26 @@ class QuestionController extends Controller
         $this->authorize('create', Question::class);
 
         $exams = Exam::visibleTo($request->user())->orderBy('title')->get(['id', 'title', 'subject_name']);
-        $selectedExamId = $request->integer('exam_id') ?: $exams->first()?->id;
+        $selectedExamId = $request->integer('exam_id') ?: null;
 
         if ($selectedExamId && ! $exams->firstWhere('id', $selectedExamId)) {
             abort(403, 'Anda tidak memiliki akses ke ujian ini.');
         }
 
-        $nextQuestionNumber = $selectedExamId
-            ? (int) Question::where('exam_id', $selectedExamId)->max('question_number') + 1
-            : 1;
+        $selectedModuleId = is_numeric($request->input('module_id')) ? (int) $request->input('module_id') : null;
+        $selectedTopicId = is_numeric($request->input('topic_id')) ? (int) $request->input('topic_id') : null;
+        $nextQuestionNumber = $selectedTopicId
+            ? ((int) Question::where('module_topic_id', $selectedTopicId)->max('question_number') + 1)
+            : ((int) Question::max('question_number') + 1);
 
         return Inertia::render('Admin/QuestionForm', [
             'exams' => $exams,
             'question' => null,
             'selectedExamId' => $selectedExamId,
             'modules' => $this->moduleOptions(),
-            'selectedModuleId' => is_numeric($request->input('module_id')) ? (int) $request->input('module_id') : null,
-            'nextQuestionNumber' => $nextQuestionNumber,
+            'selectedModuleId' => $selectedModuleId,
+            'selectedTopicId' => $selectedTopicId,
+            'nextQuestionNumber' => max(1, $nextQuestionNumber),
         ]);
     }
 
@@ -128,14 +139,17 @@ class QuestionController extends Controller
         $this->authorize('create', Question::class);
 
         $data = $this->validated($request);
-        $exam = Exam::findOrFail($data['exam_id']);
-        $this->authorize('manageQuestions', $exam);
+        $exam = ! empty($data['exam_id']) ? Exam::find($data['exam_id']) : null;
+        if ($exam) {
+            $this->authorize('manageQuestions', $exam);
+        }
 
         $isDosen = $request->user()->isDosen();
 
         $question = Question::create([
-            'exam_id' => $data['exam_id'],
-            'module_id' => $data['module_id'] ?? null,
+            'exam_id' => $data['exam_id'] ?? null,
+            'module_id' => $data['module_id'],
+            'module_topic_id' => $data['module_topic_id'],
             'question_number' => $data['question_number'],
             'passage' => $data['passage'] ?? null,
             'type' => $data['type'] ?? 'single',
@@ -155,7 +169,11 @@ class QuestionController extends Controller
         $this->syncTotalQuestions($question->exam_id);
 
         return redirect()
-            ->route('admin.questions.index', ['exam_id' => $question->exam_id])
+            ->route('admin.questions.index', array_filter([
+                'exam_id' => $question->exam_id,
+                'module_id' => $question->module_id,
+                'topic_id' => $question->module_topic_id,
+            ]))
             ->with('success', $isDosen
                 ? 'Soal berhasil disimpan sebagai draf. Kirim ke admin untuk direview.'
                 : 'Soal berhasil ditambahkan.');
@@ -165,7 +183,7 @@ class QuestionController extends Controller
     {
         $this->authorize('update', $question);
 
-        $question->load(['options', 'module:id,name,code,color']);
+        $question->load(['options', 'module:id,name,code,color', 'topic:id,name,code']);
 
         return Inertia::render('Admin/QuestionForm', [
             'exams' => Exam::visibleTo(request()->user())->orderBy('title')->get(['id', 'title', 'subject_name']),
@@ -173,6 +191,7 @@ class QuestionController extends Controller
                 'id' => $question->id,
                 'exam_id' => $question->exam_id,
                 'module_id' => $question->module_id,
+                'module_topic_id' => $question->module_topic_id,
                 'question_number' => $question->question_number,
                 'passage' => $question->passage,
                 'type' => $question->type ?: 'single',
@@ -196,6 +215,7 @@ class QuestionController extends Controller
             'selectedExamId' => $question->exam_id,
             'modules' => $this->moduleOptions(),
             'selectedModuleId' => $question->module_id,
+            'selectedTopicId' => $question->module_topic_id,
             'nextQuestionNumber' => $question->question_number,
         ]);
     }
@@ -205,8 +225,10 @@ class QuestionController extends Controller
         $this->authorize('update', $question);
 
         $data = $this->validated($request, $question);
-        $exam = Exam::findOrFail($data['exam_id']);
-        $this->authorize('manageQuestions', $exam);
+        $exam = ! empty($data['exam_id']) ? Exam::find($data['exam_id']) : null;
+        if ($exam) {
+            $this->authorize('manageQuestions', $exam);
+        }
 
         $imageUrl = $question->image_url;
         if ($request->boolean('image_remove')) {
@@ -216,8 +238,9 @@ class QuestionController extends Controller
         }
 
         $attributes = [
-            'exam_id' => $data['exam_id'],
-            'module_id' => $data['module_id'] ?? null,
+            'exam_id' => $data['exam_id'] ?? null,
+            'module_id' => $data['module_id'],
+            'module_topic_id' => $data['module_topic_id'],
             'question_number' => $data['question_number'],
             'passage' => $data['passage'] ?? null,
             'type' => $data['type'] ?? 'single',
@@ -249,7 +272,11 @@ class QuestionController extends Controller
         $this->syncTotalQuestions($question->exam_id);
 
         return redirect()
-            ->route('admin.questions.index', ['exam_id' => $question->exam_id])
+            ->route('admin.questions.index', array_filter([
+                'exam_id' => $question->exam_id,
+                'module_id' => $question->module_id,
+                'topic_id' => $question->module_topic_id,
+            ]))
             ->with('success', $request->user()->isDosen()
                 ? 'Soal diperbarui dan dikembalikan ke draf untuk direview ulang.'
                 : 'Soal diperbarui.');
@@ -269,35 +296,36 @@ class QuestionController extends Controller
     public function bulkDestroy(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'exam_id' => ['required', 'exists:exams,id'],
+            'exam_id' => ['nullable', 'exists:exams,id'],
             'mode' => ['required', Rule::in(['selected', 'all'])],
             'ids' => ['required_if:mode,selected', 'array', 'min:1'],
             'ids.*' => ['integer', 'exists:questions,id'],
             'module_id' => ['nullable'],
+            'module_topic_id' => ['nullable'],
         ]);
 
-        $exam = Exam::findOrFail($data['exam_id']);
+        $exam = ! empty($data['exam_id']) ? Exam::find($data['exam_id']) : null;
 
-        if (! $request->user()->can('manageQuestions', $exam)) {
+        if ($exam && ! $request->user()->can('manageQuestions', $exam)) {
             abort(403, 'Anda tidak memiliki akses ke ujian ini.');
         }
 
-        $query = Question::where('exam_id', $exam->id);
+        $moduleId = $this->normalizeIdFilter($data['module_id'] ?? null);
+        $topicId = $this->normalizeIdFilter($data['module_topic_id'] ?? null);
+
+        if ($data['mode'] === 'all' && ! $exam && $moduleId === null && $topicId === null) {
+            return back()->with('error', 'Pilih ujian, modul, atau topik sebelum menghapus semua soal.');
+        }
+
+        $query = Question::query()
+            ->when($exam, fn ($q) => $q->where('exam_id', $exam->id))
+            ->when($moduleId === 'none', fn ($q) => $q->whereNull('module_id'))
+            ->when(is_int($moduleId), fn ($q) => $q->where('module_id', $moduleId))
+            ->when($topicId === 'none', fn ($q) => $q->whereNull('module_topic_id'))
+            ->when(is_int($topicId), fn ($q) => $q->where('module_topic_id', $topicId));
 
         if ($data['mode'] === 'selected') {
             $query->whereIn('id', $data['ids'] ?? []);
-        } else {
-            $moduleId = $data['module_id'] ?? null;
-
-            if ($moduleId === '' || $moduleId === 'undefined' || $moduleId === 'null') {
-                $moduleId = null;
-            }
-
-            if ($moduleId === 'none') {
-                $query->whereNull('module_id');
-            } elseif (is_numeric($moduleId)) {
-                $query->where('module_id', (int) $moduleId);
-            }
         }
 
         $questions = $query->get();
@@ -315,8 +343,11 @@ class QuestionController extends Controller
         $deletedCount = 0;
 
         if ($allowedIds !== []) {
+            $examIds = $questions->whereIn('id', $allowedIds)->pluck('exam_id')->filter()->unique();
             $deletedCount = Question::whereIn('id', $allowedIds)->delete();
-            $this->syncTotalQuestions($exam->id);
+            foreach ($examIds as $examId) {
+                $this->syncTotalQuestions((int) $examId);
+            }
         }
 
         $message = "Berhasil menghapus {$deletedCount} soal.";
@@ -330,32 +361,57 @@ class QuestionController extends Controller
     public function bulkAssignModule(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'exam_id' => ['required', 'exists:exams,id'],
+            'exam_id' => ['nullable', 'exists:exams,id'],
             'ids' => ['required', 'array', 'min:1'],
             'ids.*' => ['integer', 'exists:questions,id'],
             'module_id' => ['nullable'],
+            'module_topic_id' => ['nullable'],
         ]);
 
-        $moduleId = $data['module_id'] ?? null;
+        $moduleId = $this->normalizeIdFilter($data['module_id'] ?? null);
+        $topicId = $this->normalizeIdFilter($data['module_topic_id'] ?? null);
 
-        if (in_array($moduleId, ['', 'none', 'null', 'undefined'], true)) {
+        if ($moduleId === 'none') {
             $moduleId = null;
         }
-
-        if ($moduleId !== null) {
-            $moduleId = (int) $moduleId;
-            if (! Module::whereKey($moduleId)->exists()) {
-                return back()->withErrors(['module_id' => 'Modul tidak ditemukan.']);
-            }
+        if ($topicId === 'none') {
+            $topicId = null;
         }
 
-        $exam = Exam::findOrFail($data['exam_id']);
+        if ($moduleId !== null && ! is_int($moduleId)) {
+            return back()->withErrors(['module_id' => 'Modul tidak ditemukan.']);
+        }
 
-        if (! $request->user()->can('manageQuestions', $exam)) {
+        if ($moduleId !== null && ! Module::whereKey($moduleId)->exists()) {
+            return back()->withErrors(['module_id' => 'Modul tidak ditemukan.']);
+        }
+
+        if ($topicId !== null) {
+            if (! is_int($topicId)) {
+                return back()->withErrors(['module_topic_id' => 'Topik tidak ditemukan.']);
+            }
+            $topic = ModuleTopic::find($topicId);
+            if (! $topic) {
+                return back()->withErrors(['module_topic_id' => 'Topik tidak ditemukan.']);
+            }
+            if ($moduleId !== null && $topic->module_id !== $moduleId) {
+                return back()->withErrors(['module_topic_id' => 'Topik tidak berasal dari modul yang dipilih.']);
+            }
+            $moduleId = $topic->module_id;
+        }
+
+        if ($moduleId === null) {
+            $topicId = null;
+        }
+
+        $exam = ! empty($data['exam_id']) ? Exam::find($data['exam_id']) : null;
+
+        if ($exam && ! $request->user()->can('manageQuestions', $exam)) {
             abort(403, 'Anda tidak memiliki akses ke ujian ini.');
         }
 
-        $questions = Question::where('exam_id', $exam->id)
+        $questions = Question::query()
+            ->when($exam, fn ($q) => $q->where('exam_id', $exam->id))
             ->whereIn('id', $data['ids'])
             ->get();
 
@@ -373,12 +429,18 @@ class QuestionController extends Controller
         $updatedCount = 0;
 
         if ($allowedIds !== []) {
-            $updatedCount = Question::whereIn('id', $allowedIds)->update(['module_id' => $moduleId]);
+            $updatedCount = Question::whereIn('id', $allowedIds)->update([
+                'module_id' => $moduleId,
+                'module_topic_id' => $topicId,
+            ]);
         }
 
         $moduleName = $moduleId === null
             ? 'Tanpa Modul'
             : (Module::find($moduleId)?->name ?? 'modul terpilih');
+        if ($topicId !== null) {
+            $moduleName .= ' / '.(ModuleTopic::find($topicId)?->name ?? 'topik terpilih');
+        }
 
         $message = "Berhasil memindahkan {$updatedCount} soal ke {$moduleName}.";
         if ($skippedCount > 0) {
@@ -448,20 +510,28 @@ class QuestionController extends Controller
     public function import(Request $request, QuestionImportService $importService): RedirectResponse
     {
         $request->validate([
-            'exam_id' => ['required', 'exists:exams,id'],
+            'exam_id' => ['nullable', 'exists:exams,id'],
             'module_id' => ['nullable', 'exists:modules,id'],
+            'module_topic_id' => ['nullable', 'exists:module_topics,id'],
             'file' => ['required', 'file', 'max:10240'],
         ]);
 
-        $examId = (int) $request->input('exam_id');
+        $examId = $request->input('exam_id') ? (int) $request->input('exam_id') : null;
         $moduleId = $request->input('module_id') ? (int) $request->input('module_id') : null;
-        $exam = Exam::findOrFail($examId);
-        $this->authorize('manageQuestions', $exam);
+        $topicId = $request->input('module_topic_id') ? (int) $request->input('module_topic_id') : null;
+        if ($topicId) {
+            $moduleId = ModuleTopic::whereKey($topicId)->value('module_id') ?? $moduleId;
+        }
+        $exam = $examId ? Exam::find($examId) : null;
+        if ($exam) {
+            $this->authorize('manageQuestions', $exam);
+        }
 
         $result = $importService->import(
             $request->file('file'),
             $examId,
             $moduleId,
+            $topicId,
             $request->user()->id,
             $request->user()->isDosen() ? QuestionReviewStatus::Draft : QuestionReviewStatus::Approved,
         );
@@ -478,7 +548,7 @@ class QuestionController extends Controller
         }
 
         return redirect()
-            ->route('admin.questions.index', ['exam_id' => $examId])
+            ->route('admin.questions.index', array_filter(['exam_id' => $examId, 'module_id' => $moduleId, 'topic_id' => $topicId]))
             ->with('success', $msg);
     }
 
@@ -571,13 +641,12 @@ class QuestionController extends Controller
     {
         $request->merge([
             'module_id' => $request->input('module_id') ?: null,
+            'module_topic_id' => $request->input('module_topic_id') ?: null,
+            'exam_id' => $request->input('exam_id') ?: null,
             'type' => $request->input('type') ?: 'single',
             'score_weight' => $request->input('score_weight') ?: 1,
         ]);
 
-        // Check if question will have an image after update:
-        // - Has existing image AND user is NOT removing it, OR
-        // - User uploads new image
         $hasExistingImage = $question && $question->image_url;
         $isRemovingImage = $request->boolean('image_remove');
         $hasNewUpload = $request->hasFile('image');
@@ -587,19 +656,22 @@ class QuestionController extends Controller
             ? ['question_text.required' => 'Isi teks soal terlebih dahulu sebelum menghapus gambar. Soal minimal harus memiliki teks.']
             : [];
 
-        return $request->validate([
-            'exam_id' => ['required', 'exists:exams,id'],
-            'module_id' => ['nullable', 'exists:modules,id'],
+        $data = $request->validate([
+            'exam_id' => ['nullable', 'exists:exams,id'],
+            'module_id' => ['required', 'exists:modules,id'],
+            'module_topic_id' => [
+                'required',
+                Rule::exists('module_topics', 'id')->where(fn ($q) => $q->where('module_id', $request->input('module_id'))),
+            ],
             'question_number' => [
                 'required', 'integer', 'min:1',
                 Rule::unique('questions')
-                    ->where(fn ($query) => $query->where('exam_id', $request->input('exam_id')))
+                    ->where(fn ($query) => $query->where('module_topic_id', $request->input('module_topic_id')))
                     ->ignore($question?->id),
             ],
             'type' => ['required', Rule::in(Question::TYPES)],
             'difficulty' => ['nullable', Rule::in(Question::DIFFICULTIES)],
             'passage' => ['nullable', 'string'],
-            // question_text required if question will NOT have any image after update
             'question_text' => [$willHaveImage ? 'nullable' : 'required', 'string'],
             'score_weight' => ['required', 'numeric', 'min:0.1', 'max:100'],
             'image' => ['nullable', 'image', 'max:4096'],
@@ -607,16 +679,49 @@ class QuestionController extends Controller
             'is_active' => ['boolean'],
             'options' => ['required', 'array', 'min:2'],
         ], $messages);
+
+        return $data;
     }
 
     /**
-     * @return Collection<int, array{id: int, name: string, code: string, color: string, is_active: bool}>
+     * @return int|'none'|null
+     */
+    private function normalizeIdFilter(mixed $value): int|string|null
+    {
+        if ($value === null || $value === '' || $value === 'undefined' || $value === 'null') {
+            return null;
+        }
+
+        if ($value === 'none') {
+            return 'none';
+        }
+
+        return is_numeric($value) ? (int) $value : null;
+    }
+
+    /**
+     * @return Collection<int, mixed>
      */
     private function moduleOptions()
     {
-        return Module::orderBy('sort_order')
+        return Module::with(['topics' => fn ($q) => $q->orderBy('sort_order')->orderBy('name')])
+            ->orderBy('sort_order')
             ->orderBy('name')
-            ->get(['id', 'name', 'code', 'color', 'is_active']);
+            ->get()
+            ->map(fn (Module $module) => [
+                'id' => $module->id,
+                'name' => $module->name,
+                'code' => $module->code,
+                'color' => $module->color,
+                'is_active' => $module->is_active,
+                'topics' => $module->topics->map(fn ($topic) => [
+                    'id' => $topic->id,
+                    'name' => $topic->name,
+                    'code' => $topic->code,
+                    'is_active' => $topic->is_active,
+                    'questions_count' => $topic->questions()->count(),
+                ])->values(),
+            ])->values();
     }
 
     private function saveOptions(Question $question, Request $request): void
@@ -703,8 +808,12 @@ class QuestionController extends Controller
         return Storage::disk('public')->url($path);
     }
 
-    private function syncTotalQuestions(int $examId): void
+    private function syncTotalQuestions(?int $examId): void
     {
+        if (! $examId) {
+            return;
+        }
+
         Exam::whereKey($examId)->update([
             'total_questions' => Question::where('exam_id', $examId)->count(),
         ]);

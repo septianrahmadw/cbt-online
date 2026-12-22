@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Exam;
+use App\Models\Module;
+use App\Models\ModuleTopic;
 use App\Models\Question;
 use App\Models\User;
 use App\QuestionReviewStatus;
@@ -16,6 +18,7 @@ class QuestionVersioningTest extends TestCase
     public function test_updating_question_three_times_stores_consecutive_versions(): void
     {
         $admin = User::factory()->create();
+        [$module, $topic] = $this->moduleTopic();
         $exam = $this->createExam();
         $question = $this->createQuestion($exam);
 
@@ -24,7 +27,7 @@ class QuestionVersioningTest extends TestCase
                 ->post("/admin/questions/{$question->id}", $this->payload($exam, [
                     'question_text' => $questionText,
                 ]))
-                ->assertRedirect(route('admin.questions.index', ['exam_id' => $exam->id]));
+                ->assertRedirect(route('admin.questions.index', ['exam_id' => $exam->id, 'module_id' => $module->id, 'topic_id' => $topic->id]));
         }
 
         $fresh = $question->fresh();
@@ -40,6 +43,7 @@ class QuestionVersioningTest extends TestCase
     public function test_removing_image_after_question_has_multiple_versions_succeeds(): void
     {
         $admin = User::factory()->create();
+        [$module, $topic] = $this->moduleTopic();
         $exam = $this->createExam();
         $question = $this->createQuestion($exam, [
             'question_text' => '',
@@ -51,7 +55,7 @@ class QuestionVersioningTest extends TestCase
                 ->post("/admin/questions/{$question->id}", $this->payload($exam, [
                     'question_text' => $questionText,
                 ]))
-                ->assertRedirect(route('admin.questions.index', ['exam_id' => $exam->id]));
+                ->assertRedirect(route('admin.questions.index', ['exam_id' => $exam->id, 'module_id' => $module->id, 'topic_id' => $topic->id]));
         }
 
         $this->actingAs($admin)
@@ -59,7 +63,7 @@ class QuestionVersioningTest extends TestCase
                 'question_text' => 'Teks soal pengganti gambar.',
                 'image_remove' => '1',
             ]))
-            ->assertRedirect(route('admin.questions.index', ['exam_id' => $exam->id]));
+            ->assertRedirect(route('admin.questions.index', ['exam_id' => $exam->id, 'module_id' => $module->id, 'topic_id' => $topic->id]));
 
         $fresh = $question->fresh();
 
@@ -75,9 +79,12 @@ class QuestionVersioningTest extends TestCase
      */
     private function payload(Exam $exam, array $overrides = []): array
     {
+        [$module, $topic] = $this->moduleTopic();
+
         return [
             'exam_id' => $exam->id,
-            'module_id' => '',
+            'module_id' => $module->id,
+            'module_topic_id' => $topic->id,
             'question_number' => 1,
             'type' => 'single',
             'difficulty' => '',
@@ -93,6 +100,27 @@ class QuestionVersioningTest extends TestCase
             'correct' => 'A',
             ...$overrides,
         ];
+    }
+
+    private ?Module $module = null;
+
+    private ?ModuleTopic $topic = null;
+
+    /**
+     * @return array{0: Module, 1: ModuleTopic}
+     */
+    private function moduleTopic(): array
+    {
+        $this->module ??= Module::firstOrCreate(
+            ['code' => 'umum'],
+            ['name' => 'Umum', 'color' => 'slate', 'sort_order' => 0, 'is_active' => true],
+        );
+        $this->topic ??= $this->module->topics()->firstOrCreate(
+            ['code' => 'umum'],
+            ['name' => 'Umum', 'sort_order' => 0, 'is_active' => true],
+        );
+
+        return [$this->module, $this->topic];
     }
 
     private function createExam(): Exam
