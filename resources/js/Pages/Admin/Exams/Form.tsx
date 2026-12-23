@@ -194,7 +194,7 @@ export default function ExamForm({
                                 )}
                             </div>
 
-                            <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
                                 <div>
                                     <Label htmlFor="duration_minutes">Durasi (menit)</Label>
                                     <Input
@@ -500,37 +500,53 @@ export default function ExamForm({
                     </div>
 
                     <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                            <div>
+                        <div className="flex flex-col gap-4 border-b border-slate-100 pb-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="min-w-0">
                                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Komposisi Soal Ujian (dari Topik)</h3>
-                                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                                <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-500 dark:text-slate-400">
                                     Pilih topik (sub modul) dan tentukan berapa soal yang diambil dari tiap topik. Saat ujian dimulai, sistem akan mengambil soal approved/aktif secara acak sesuai komposisi ini.
                                 </p>
                             </div>
-                            <div className="rounded-lg bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
-                                Total soal ujian: {totalSelectedQuestions}
+                            <div className="flex shrink-0 items-center justify-between gap-4 rounded-xl border border-brand-100 bg-brand-50 px-4 py-2.5 text-brand-700 dark:border-brand-500/20 dark:bg-brand-500/10 dark:text-brand-300 sm:min-w-44">
+                                <span className="text-xs font-medium">Total soal ujian</span>
+                                <span className="text-2xl font-bold tabular-nums">{totalSelectedQuestions}</span>
                             </div>
                         </div>
-                        {form.errors.topic_selections && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{form.errors.topic_selections}</p>}
+                        {form.errors.topic_selections && (
+                            <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-600 dark:bg-rose-500/10 dark:text-rose-400">
+                                {form.errors.topic_selections}
+                            </p>
+                        )}
 
-                        <div className="mt-4 grid gap-4 lg:grid-cols-3">
-                            <div>
+                        <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-[minmax(14rem,0.8fr)_minmax(0,1.7fr)]">
+                            <div className="min-w-0 rounded-xl bg-slate-50 p-4 dark:bg-slate-900/60">
                                 <Label htmlFor="module_pick">Pilih Modul</Label>
-                                <Select id="module_pick" value={String(selectedModuleId)} onChange={(e) => setSelectedModuleId(e.target.value ? Number(e.target.value) : '')}>
+                                <Select
+                                    id="module_pick"
+                                    className="w-full min-w-0"
+                                    value={String(selectedModuleId)}
+                                    onChange={(e) => setSelectedModuleId(e.target.value ? Number(e.target.value) : '')}
+                                >
                                     <option value="">Pilih modul...</option>
-                                    {modules.map((m) => (
-                                        <option key={m.id} value={m.id}>{m.name} ({m.code})</option>
+                                    {modules.map((module) => (
+                                        <option key={module.id} value={module.id}>{module.name} ({module.code})</option>
                                     ))}
                                 </Select>
-                                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Centang topik dari modul, lalu atur jumlah soal. Kamu bisa pindah modul untuk menambah topik dari modul lain.</p>
+                                <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                                    Pilih modul untuk melihat topik. Anda bisa berpindah modul untuk menambahkan topik lain.
+                                </p>
                             </div>
-                            <div className="lg:col-span-2">
+                            <div className="min-w-0">
                                 {!selectedModule ? (
-                                    <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">Pilih modul untuk melihat topik.</p>
+                                    <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                                        Pilih modul untuk melihat topik.
+                                    </p>
                                 ) : selectedModule.topics.length === 0 ? (
-                                    <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">Modul ini belum punya topik. Buat topik dulu di menu Modul Soal.</p>
+                                    <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                                        Modul ini belum punya topik. Buat topik terlebih dahulu di menu Modul Soal.
+                                    </p>
                                 ) : (
-                                    <div className="space-y-2">
+                                    <div className="space-y-3">
                                         {selectedModule.topics.map((topic) => {
                                             const selectionIndex = form.data.topic_selections.findIndex((row) => row.module_topic_id === topic.id);
                                             const selected = selectionIndex >= 0 ? form.data.topic_selections[selectionIndex] : undefined;
@@ -554,74 +570,100 @@ export default function ExamForm({
                                                     ? form.errors[`topic_selections.${selectionIndex}`]
                                                     : undefined,
                                             };
+                                            const topicCheckboxId = `topic-${topic.id}`;
                                             return (
-                                                <div key={topic.id} className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-                                                    <label className="flex items-start gap-3">
+                                                <div
+                                                    key={topic.id}
+                                                    className={`min-w-0 rounded-xl border p-4 transition-colors ${
+                                                        selected
+                                                            ? 'border-brand-300 bg-brand-50/50 dark:border-brand-500/40 dark:bg-brand-500/5'
+                                                            : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/30'
+                                                    }`}
+                                                >
+                                                    <div className="flex min-w-0 items-start gap-3">
                                                         <input
+                                                            id={topicCheckboxId}
                                                             type="checkbox"
                                                             checked={!!selected}
                                                             disabled={!selected && topic.question_counts.total === 0}
                                                             onChange={(e) => toggleTopic(topic.id, selectedModule.id, e.target.checked, Math.min(10, topic.question_counts.total))}
-                                                            className="mt-1 h-4 w-4 rounded border-slate-300 text-brand-600"
+                                                            className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-brand-600"
                                                         />
                                                         <div className="min-w-0 flex-1">
-                                                            <div className="flex flex-wrap items-center gap-2">
-                                                                <span className="text-sm font-medium text-slate-900 dark:text-white">{topic.name}</span>
-                                                                <span className="font-mono text-xs text-slate-500">{topic.code}</span>
-                                                                <span className="text-xs text-slate-500 dark:text-slate-400">
-                                                                    Tersedia approved & aktif: {topic.question_counts.total}
-                                                                    {' '}(M {topic.question_counts.mudah} / S {topic.question_counts.sedang} / Su {topic.question_counts.sulit})
+                                                            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                                                                <label
+                                                                    htmlFor={topicCheckboxId}
+                                                                    className="cursor-pointer text-sm font-semibold text-slate-900 dark:text-white"
+                                                                >
+                                                                    {topic.name}
+                                                                </label>
+                                                                <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                                                    {topic.code}
+                                                                </span>
+                                                                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                                                    Stok {topic.question_counts.total}
                                                                 </span>
                                                             </div>
+                                                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                                                                Approved & aktif · Mudah {topic.question_counts.mudah} · Sedang {topic.question_counts.sedang} · Sulit {topic.question_counts.sulit}
+                                                            </p>
                                                             {selected && (
-                                                                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                                                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-200 pt-4 dark:border-slate-700 sm:grid-cols-4">
                                                                     <div>
-                                                                        <Label>Jumlah Soal</Label>
+                                                                        <Label htmlFor={`topic-${topic.id}-count`}>Jumlah Soal</Label>
                                                                         <Input
+                                                                            id={`topic-${topic.id}-count`}
                                                                             type="number"
                                                                             min={1}
                                                                             max={topic.question_counts.total}
                                                                             value={selected.question_count}
                                                                             onChange={(e) => updateSelection(topic.id, { question_count: Number(e.target.value) })}
+                                                                            className="w-full min-w-0"
                                                                         />
                                                                         {serverErrors.questionCount && (
                                                                             <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{serverErrors.questionCount}</p>
                                                                         )}
                                                                     </div>
                                                                     <div>
-                                                                        <Label>Mudah</Label>
+                                                                        <Label htmlFor={`topic-${topic.id}-easy`}>Mudah</Label>
                                                                         <Input
+                                                                            id={`topic-${topic.id}-easy`}
                                                                             type="number"
                                                                             min={0}
                                                                             max={topic.question_counts.mudah}
                                                                             value={selected.easy_count}
                                                                             onChange={(e) => updateSelection(topic.id, { easy_count: Number(e.target.value) })}
+                                                                            className="w-full min-w-0"
                                                                         />
                                                                         {serverErrors.easyCount && (
                                                                             <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{serverErrors.easyCount}</p>
                                                                         )}
                                                                     </div>
                                                                     <div>
-                                                                        <Label>Sedang</Label>
+                                                                        <Label htmlFor={`topic-${topic.id}-medium`}>Sedang</Label>
                                                                         <Input
+                                                                            id={`topic-${topic.id}-medium`}
                                                                             type="number"
                                                                             min={0}
                                                                             max={topic.question_counts.sedang}
                                                                             value={selected.medium_count}
                                                                             onChange={(e) => updateSelection(topic.id, { medium_count: Number(e.target.value) })}
+                                                                            className="w-full min-w-0"
                                                                         />
                                                                         {serverErrors.mediumCount && (
                                                                             <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{serverErrors.mediumCount}</p>
                                                                         )}
                                                                     </div>
                                                                     <div>
-                                                                        <Label>Sulit</Label>
+                                                                        <Label htmlFor={`topic-${topic.id}-hard`}>Sulit</Label>
                                                                         <Input
+                                                                            id={`topic-${topic.id}-hard`}
                                                                             type="number"
                                                                             min={0}
                                                                             max={topic.question_counts.sulit}
                                                                             value={selected.hard_count}
                                                                             onChange={(e) => updateSelection(topic.id, { hard_count: Number(e.target.value) })}
+                                                                            className="w-full min-w-0"
                                                                         />
                                                                         {serverErrors.hardCount && (
                                                                             <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{serverErrors.hardCount}</p>
@@ -664,7 +706,7 @@ export default function ExamForm({
                                                                 <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">Belum ada soal approved dan aktif pada topik ini.</p>
                                                             )}
                                                         </div>
-                                                    </label>
+                                                    </div>
                                                 </div>
                                             );
                                         })}
@@ -674,16 +716,31 @@ export default function ExamForm({
                         </div>
 
                         {form.data.topic_selections.length > 0 && (
-                            <div className="mt-4">
-                                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Topik terpilih</p>
+                            <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+                                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                    Topik terpilih ({form.data.topic_selections.length})
+                                </p>
                                 <div className="flex flex-wrap gap-2">
                                     {form.data.topic_selections.map((sel) => {
                                         const mod = modules.find((m) => m.id === sel.module_id || m.topics.some((t)=>t.id===sel.module_topic_id));
                                         const topic = mod?.topics.find((t) => t.id === sel.module_topic_id);
                                         return (
-                                            <span key={sel.module_topic_id} className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                                                {(mod?.name ?? 'Modul')} / {(topic?.name ?? `Topik #${sel.module_topic_id}`)} · {sel.question_count} soal
-                                                <button type="button" onClick={() => toggleTopic(sel.module_topic_id, sel.module_id ?? 0, false)} className="text-slate-500 hover:text-rose-600">×</button>
+                                            <span
+                                                key={sel.module_topic_id}
+                                                className="inline-flex max-w-full min-w-0 items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                            >
+                                                <span className="min-w-0 break-words">
+                                                    {mod?.name ?? 'Modul'} / {topic?.name ?? `Topik #${sel.module_topic_id}`}
+                                                    <span className="whitespace-nowrap font-semibold"> · {sel.question_count} soal</span>
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleTopic(sel.module_topic_id, sel.module_id ?? 0, false)}
+                                                    className="shrink-0 text-slate-500 hover:text-rose-600"
+                                                    aria-label={`Hapus topik ${topic?.name ?? sel.module_topic_id}`}
+                                                >
+                                                    ×
+                                                </button>
                                             </span>
                                         );
                                     })}
