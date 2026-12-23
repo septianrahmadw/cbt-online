@@ -14,6 +14,7 @@ use App\Notifications\ExamStartingSoon;
 use App\Notifications\QuestionReviewed;
 use App\Notifications\QuestionSubmittedForReview;
 use App\QuestionReviewStatus;
+use Illuminate\Support\Facades\Notification;
 
 class NotificationService
 {
@@ -45,7 +46,39 @@ class NotificationService
 
     public function notifyExamResultPublished(ExamResult $result, Exam $exam, Participant $participant): void
     {
-        $participant->notify(new ExamResultPublished($result, $exam, $participant));
+        $participant->notify(
+            (new ExamResultPublished($result, $exam, $participant))->afterCommit(),
+        );
+    }
+
+    public function notifyExamResultsPublished(Exam $exam): void
+    {
+        ExamResult::query()
+            ->where('exam_id', $exam->id)
+            ->with('participant')
+            ->chunkById(100, function ($results) use ($exam): void {
+                foreach ($results as $result) {
+                    $participant = $result->participant;
+
+                    if (! $participant) {
+                        continue;
+                    }
+
+                    $alreadyNotified = $participant->notifications()
+                        ->where('type', ExamResultPublished::class)
+                        ->where('data->result_id', $result->id)
+                        ->exists();
+
+                    if ($alreadyNotified) {
+                        continue;
+                    }
+
+                    Notification::sendNow(
+                        $participant,
+                        new ExamResultPublished($result, $exam, $participant),
+                    );
+                }
+            });
     }
 
     public function notifyExamSessionStopped(ExamSession $session, Exam $exam, Participant $participant, ?User $stoppedBy = null, bool $forced = false): void

@@ -31,7 +31,7 @@ class ExamResultPublished extends Notification implements ShouldQueue
         return [
             'title' => 'Hasil Ujian Keluar',
             'message' => "Hasil ujian \"{$this->exam->title}\" Anda: {$statusLabel} (Nilai: {$this->result->final_score})",
-            'action_url' => route('exam.result'),
+            'action_url' => route('exam.results.show', $this->exam->id),
             'action_text' => 'Lihat Hasil',
             'exam_id' => $this->exam->id,
             'participant_id' => $this->participant->id,

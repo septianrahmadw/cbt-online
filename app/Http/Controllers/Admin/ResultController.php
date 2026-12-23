@@ -8,6 +8,7 @@ use App\Models\Exam;
 use App\Models\ExamResult;
 use App\Models\ExamSession;
 use App\Models\Participant;
+use App\Services\NotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -128,7 +129,7 @@ class ResultController extends Controller
         ]);
     }
 
-    public function updateVisibility(Request $request): RedirectResponse
+    public function updateVisibility(Request $request, NotificationService $notificationService): RedirectResponse
     {
         $data = $request->validate([
             'exam_id' => ['required', 'exists:exams,id'],
@@ -138,16 +139,23 @@ class ResultController extends Controller
         $exam = Exam::findOrFail($data['exam_id']);
         $this->authorize('update', $exam);
 
-        $exam->update(['results_visible' => (bool) $data['results_visible']]);
+        DB::transaction(function () use ($exam, $data, $notificationService, $request): void {
+            $wasVisible = $exam->results_visible;
+            $exam->update(['results_visible' => (bool) $data['results_visible']]);
 
-        AuditLog::record(
-            'exam.results_visibility',
-            'admin',
-            $request->user()->id,
-            'exam',
-            $exam->id,
-            ['results_visible' => $exam->results_visible],
-        );
+            if (! $wasVisible && $exam->results_visible) {
+                $notificationService->notifyExamResultsPublished($exam);
+            }
+
+            AuditLog::record(
+                'exam.results_visibility',
+                'admin',
+                $request->user()->id,
+                'exam',
+                $exam->id,
+                ['results_visible' => $exam->results_visible],
+            );
+        });
 
         return back()->with(
             'success',

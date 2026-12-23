@@ -101,6 +101,7 @@ Route::prefix('exam')->name('exam.')->group(function () {
     Route::post('confirm/reset', [ExamAuthController::class, 'resetLookup'])->name('confirm.reset');
     Route::post('start', [ExamAuthController::class, 'start'])->name('start');
     Route::get('result', [ExamResultController::class, 'show'])->name('result');
+    Route::get('results/{exam}', [ExamResultController::class, 'showForParticipant'])->name('results.show');
 
     Route::middleware('participant')->group(function () {
         Route::get('workspace', [WorkspaceController::class, 'index'])->name('workspace');

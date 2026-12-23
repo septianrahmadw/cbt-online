@@ -63,7 +63,7 @@ export default function Result({ visible, result, exam, participant, sessionStat
                             <p className="text-sm font-semibold text-slate-900 dark:text-white">Hasil belum diumumkan</p>
                             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                                 Jawaban Anda sudah terkirim. Nilai dan status kelulusan akan diumumkan oleh admin.
-                                Silakan buka halaman ini kembali nanti.
+                                Login kembali setelah pengumuman, lalu buka hasil dari bagian Riwayat hasil ujian.
                             </p>
                         </div>
 

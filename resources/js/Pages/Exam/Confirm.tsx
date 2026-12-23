@@ -1,6 +1,7 @@
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
+    Bell,
     BadgeCheck,
     BookOpen,
     CalendarClock,
@@ -37,6 +38,23 @@ interface ParticipantInfo {
     category_name: string | null;
 }
 
+interface ResultHistoryItem {
+    id: number;
+    exam_id: number;
+    exam_title: string;
+    subject_name: string;
+    visible: boolean;
+    final_score: number | null;
+    passing_status: 'lulus' | 'belum_lulus' | null;
+    completed_at: string | null;
+}
+
+interface ResultNotification {
+    id: string;
+    exam_title: string;
+    action_url: string;
+}
+
 const statusConfig: Record<WindowState, { label: string; tone: 'green' | 'yellow' | 'red' | 'slate' }> = {
     open: { label: 'Berlangsung', tone: 'green' },
     not_open: { label: 'Belum dibuka', tone: 'yellow' },
@@ -47,9 +65,13 @@ const statusConfig: Record<WindowState, { label: string; tone: 'green' | 'yellow
 export default function ExamConfirm({
     participant,
     exams,
+    results,
+    notifications,
 }: {
     participant: ParticipantInfo;
     exams: ExamOption[];
+    results: ResultHistoryItem[];
+    notifications: ResultNotification[];
     serverTime: string;
 }) {
     const { props } = usePage<SharedProps & { errors?: { exam_id?: string } }>();
@@ -106,6 +128,97 @@ export default function ExamConfirm({
                         </Badge>
                     )}
                 </Card>
+
+                {notifications.length > 0 && (
+                    <section className="mb-6 space-y-3" aria-labelledby="result-announcements">
+                        <h2
+                            id="result-announcements"
+                            className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white"
+                        >
+                            <Bell size={17} className="text-brand-600 dark:text-brand-300" />
+                            Pengumuman nilai
+                        </h2>
+                        {notifications.map((notification) => (
+                            <Link
+                                key={notification.id}
+                                href={notification.action_url}
+                                className="flex min-w-0 items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 p-4 transition hover:border-brand-300 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/10 dark:hover:bg-brand-500/15"
+                            >
+                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-brand-600 dark:bg-slate-900 dark:text-brand-300">
+                                    <Bell size={18} />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-sm font-semibold text-slate-900 dark:text-white">
+                                        Nilai ujian {notification.exam_title} sudah diumumkan
+                                    </span>
+                                    <span className="mt-0.5 block text-xs text-slate-600 dark:text-slate-300">
+                                        Buka untuk melihat hasil ujian Anda.
+                                    </span>
+                                </span>
+                                <Badge tone="blue">Baru</Badge>
+                            </Link>
+                        ))}
+                    </section>
+                )}
+
+                {results.length > 0 && (
+                    <section className="mb-7 space-y-3" aria-labelledby="exam-result-history">
+                        <div className="flex flex-wrap items-end justify-between gap-2">
+                            <div>
+                                <h2
+                                    id="exam-result-history"
+                                    className="text-base font-semibold text-slate-900 dark:text-white"
+                                >
+                                    Riwayat hasil ujian
+                                </h2>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                    Nilai yang belum diumumkan tidak akan terlihat di sini.
+                                </p>
+                            </div>
+                            <Badge tone="slate">{results.length} ujian selesai</Badge>
+                        </div>
+
+                        <div className="space-y-3">
+                            {results.map((result) => (
+                                <Card
+                                    key={result.id}
+                                    className="flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                                >
+                                    <div className="min-w-0">
+                                        <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                                            {result.exam_title}
+                                        </h3>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                                            {result.subject_name}
+                                            {result.completed_at
+                                                ? ` · ${new Date(result.completed_at).toLocaleString('id-ID')}`
+                                                : ''}
+                                        </p>
+                                    </div>
+
+                                    {result.visible ? (
+                                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                            <span className="text-lg font-bold tabular-nums text-slate-900 dark:text-white">
+                                                {result.final_score?.toFixed(2)}
+                                            </span>
+                                            <Badge tone={result.passing_status === 'lulus' ? 'green' : 'red'}>
+                                                {result.passing_status === 'lulus' ? 'Lulus' : 'Belum Lulus'}
+                                            </Badge>
+                                            <Link
+                                                href={`/exam/results/${result.exam_id}`}
+                                                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                                            >
+                                                Lihat Hasil
+                                            </Link>
+                                        </div>
+                                    ) : (
+                                        <Badge tone="yellow">Nilai belum diumumkan</Badge>
+                                    )}
+                                </Card>
+                            ))}
+                        </div>
+                    </section>
+                )}
 
                 {exams.length === 0 ? (
                     <EmptyState>

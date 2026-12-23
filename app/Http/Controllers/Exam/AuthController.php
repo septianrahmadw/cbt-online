@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Exam;
 
 use App\Http\Controllers\Controller;
 use App\Models\Exam;
+use App\Models\ExamResult;
 use App\Models\Participant;
+use App\Notifications\ExamResultPublished;
 use App\Services\ExamService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -55,6 +57,7 @@ class AuthController extends Controller
             return $participant;
         }
 
+        $request->session()->forget('exam_session_id');
         $request->session()->put('exam_lookup_participant_id', $participant->id);
 
         return redirect()->route('exam.confirm');
@@ -85,6 +88,42 @@ class AuthController extends Controller
                 'window_state' => $exam->windowState(),
             ]);
 
+        $results = $participant->results()
+            ->with('exam:id,title,subject_name,results_visible')
+            ->latest('completed_at')
+            ->get(['id', 'exam_id', 'final_score', 'passing_status', 'completed_at']);
+        $visibleResults = $results
+            ->filter(fn (ExamResult $result) => (bool) $result->exam?->results_visible)
+            ->keyBy('id');
+        $resultHistory = $results->map(fn (ExamResult $result) => [
+            'id' => $result->id,
+            'exam_id' => $result->exam_id,
+            'exam_title' => $result->exam?->title ?? 'Ujian',
+            'subject_name' => $result->exam?->subject_name ?? '',
+            'visible' => (bool) $result->exam?->results_visible,
+            'final_score' => $result->exam?->results_visible ? (float) $result->final_score : null,
+            'passing_status' => $result->exam?->results_visible ? $result->passing_status : null,
+            'completed_at' => $result->completed_at?->toIso8601String(),
+        ])->values();
+        $notifications = $visibleResults->isEmpty()
+            ? collect()
+            : $participant->unreadNotifications()
+                ->where('type', ExamResultPublished::class)
+                ->whereIn('data->result_id', $visibleResults->keys())
+                ->latest()
+                ->limit(10)
+                ->get()
+                ->map(function ($notification) use ($visibleResults): array {
+                    $result = $visibleResults->get((int) $notification->data['result_id']);
+
+                    return [
+                        'id' => $notification->id,
+                        'exam_title' => $result->exam->title,
+                        'action_url' => route('exam.results.show', $result->exam_id),
+                    ];
+                })
+                ->values();
+
         return Inertia::render('Exam/Confirm', [
             'participant' => [
                 'exam_number' => $participant->exam_number,
@@ -93,6 +132,8 @@ class AuthController extends Controller
                 'category_name' => $participant->category?->name,
             ],
             'exams' => $exams,
+            'results' => $resultHistory,
+            'notifications' => $notifications,
             'serverTime' => now()->toIso8601String(),
         ]);
     }
@@ -151,7 +192,7 @@ class AuthController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
-        $request->session()->forget('exam_session_id');
+        $request->session()->forget(['exam_session_id', 'exam_lookup_participant_id']);
 
         return redirect()->route('exam.login');
     }

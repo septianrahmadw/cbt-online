@@ -139,6 +139,141 @@ class ExamResultVisibilityTest extends TestCase
         ]);
     }
 
+    public function test_participant_can_access_published_result_after_logging_in_again(): void
+    {
+        $this->exam->update(['results_visible' => false]);
+        $this->completeExam();
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)
+            ->post('/admin/results/visibility', [
+                'exam_id' => $this->exam->id,
+                'results_visible' => true,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_type' => Participant::class,
+            'notifiable_id' => $this->participant->id,
+            'type' => ExamResultPublished::class,
+        ]);
+
+        $this->actingAs($admin)
+            ->post('/admin/results/visibility', [
+                'exam_id' => $this->exam->id,
+                'results_visible' => false,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($admin)
+            ->post('/admin/results/visibility', [
+                'exam_id' => $this->exam->id,
+                'results_visible' => true,
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(1, $this->participant->notifications()
+            ->where('type', ExamResultPublished::class)
+            ->count());
+
+        $this->post('/exam/logout')->assertRedirect('/exam/login');
+        $this->get('/exam/confirm')->assertRedirect('/exam/login');
+        $this->post('/exam/login', [
+            'exam_number' => $this->participant->exam_number,
+            'full_name' => $this->participant->full_name,
+        ])->assertRedirect('/exam/confirm');
+
+        $this->get('/exam/confirm')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Exam/Confirm')
+                ->where('results.0.visible', true)
+                ->where('results.0.final_score', 100)
+                ->has('notifications', 1)
+                ->where('notifications.0.exam_title', $this->exam->title)
+                ->where('notifications.0.action_url', route('exam.results.show', $this->exam))
+            );
+
+        $this->get(route('exam.results.show', $this->exam))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Exam/Result')
+                ->where('visible', true)
+                ->where('result.final_score', 100)
+            );
+
+        $this->assertSame(0, $this->participant->unreadNotifications()
+            ->where('type', ExamResultPublished::class)
+            ->count());
+
+        $this->post('/exam/logout')->assertRedirect('/exam/login');
+        $this->get('/exam/confirm')->assertRedirect('/exam/login');
+    }
+
+    public function test_participant_history_hides_unpublished_scores(): void
+    {
+        $this->exam->update(['results_visible' => false]);
+        $this->completeExam();
+        $this->post('/exam/logout')->assertRedirect('/exam/login');
+        $this->post('/exam/login', [
+            'exam_number' => $this->participant->exam_number,
+            'full_name' => $this->participant->full_name,
+        ])->assertRedirect('/exam/confirm');
+
+        $this->get('/exam/confirm')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Exam/Confirm')
+                ->where('results.0.visible', false)
+                ->where('results.0.final_score', null)
+                ->has('notifications', 0)
+            );
+
+        $this->get(route('exam.results.show', $this->exam))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Exam/Result')
+                ->where('visible', false)
+                ->where('result', null)
+            );
+    }
+
+    public function test_participant_cannot_access_another_participants_result(): void
+    {
+        $this->completeExam();
+        $otherParticipant = Participant::create([
+            'exam_number' => '2026002',
+            'full_name' => 'Siti Aminah',
+            'is_active' => true,
+        ]);
+
+        $this->post('/exam/logout')->assertRedirect('/exam/login');
+        $this->post('/exam/login', [
+            'exam_number' => $otherParticipant->exam_number,
+            'full_name' => $otherParticipant->full_name,
+        ])->assertRedirect('/exam/confirm');
+
+        $this->get(route('exam.results.show', $this->exam))->assertNotFound();
+    }
+
+    public function test_logging_in_as_another_participant_clears_the_previous_result_session(): void
+    {
+        $this->completeExam();
+        $otherParticipant = Participant::create([
+            'exam_number' => '2026002',
+            'full_name' => 'Siti Aminah',
+            'is_active' => true,
+        ]);
+
+        $this->post('/exam/login', [
+            'exam_number' => $otherParticipant->exam_number,
+            'full_name' => $otherParticipant->full_name,
+        ])->assertRedirect('/exam/confirm');
+
+        $this->get('/exam/result')->assertRedirect('/exam/login');
+        $this->get(route('exam.results.show', $this->exam))->assertNotFound();
+    }
+
     public function test_non_admin_cannot_toggle_results_visibility(): void
     {
         foreach ([User::factory()->dosen()->create(), User::factory()->pengawas()->create()] as $user) {
