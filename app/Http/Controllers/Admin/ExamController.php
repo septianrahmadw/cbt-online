@@ -280,10 +280,12 @@ class ExamController extends Controller
      */
     private function categoryOptions(): array
     {
-        return ParticipantCategory::where('is_active', true)
+        return ParticipantCategory::query()
+            ->where('is_active', true)
+            ->select(['id', 'name', 'code'])
             ->withCount('participants')
             ->orderBy('name')
-            ->get(['id', 'name', 'code'])
+            ->get()
             ->map(fn (ParticipantCategory $category) => [
                 'id' => $category->id,
                 'name' => $category->name,

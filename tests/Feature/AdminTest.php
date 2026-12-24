@@ -97,6 +97,73 @@ class AdminTest extends TestCase
         ]);
     }
 
+    public function test_exam_saved_with_selected_category_is_listed_for_participants_in_that_category(): void
+    {
+        $admin = User::factory()->create();
+        $category = ParticipantCategory::create([
+            'name' => 'Teknik Informatika',
+            'code' => 'ti-ujian',
+            'is_active' => true,
+        ]);
+        $participant = Participant::create([
+            'exam_number' => '2026998',
+            'full_name' => 'Peserta Informatika',
+            'category_id' => $category->id,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->get('/admin/exams/create')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Exams/Form')
+                ->where('categories.0.id', $category->id)
+                ->where('categories.0.participants_count', 1)
+            );
+
+        $this->actingAs($admin)
+            ->post('/admin/exams', [
+                'title' => 'Ujian Khusus Informatika',
+                'subject_name' => 'Pemrograman',
+                'duration_minutes' => 60,
+                'exam_date' => now()->subHour()->format('Y-m-d\TH:i'),
+                'exam_end_date' => now()->addDay()->format('Y-m-d\TH:i'),
+                'is_active' => true,
+                'randomize_questions' => false,
+                'passing_grade' => 70,
+                'category_ids' => [$category->id],
+            ])
+            ->assertRedirect('/admin/exams');
+
+        $exam = Exam::where('title', 'Ujian Khusus Informatika')->firstOrFail();
+
+        $this->assertDatabaseHas('exam_participant_category', [
+            'exam_id' => $exam->id,
+            'participant_category_id' => $category->id,
+        ]);
+
+        $this->get("/admin/exams/{$exam->id}/edit")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Exams/Form')
+                ->where('categories.0.id', $category->id)
+                ->where('categories.0.participants_count', 1)
+            );
+
+        $this->post('/exam/login', [
+            'exam_number' => $participant->exam_number,
+            'full_name' => $participant->full_name,
+        ])->assertRedirect('/exam/confirm');
+
+        $this->get('/exam/confirm')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Exam/Confirm')
+                ->where('exams.0.id', $exam->id)
+                ->where('participant.category_name', $category->name)
+            );
+    }
+
     public function test_admin_can_manage_module_topics(): void
     {
         $this->actingAs(User::factory()->create());
